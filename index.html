@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="gp-fix-2026-12-16">
+<meta name="lanternsea-build" content="save-2026-12-16">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "gp-fix-2026-12-16";
+  var BUILD = "save-2026-12-16";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -137,7 +137,10 @@ function idbPut(db, key, val) {
     catch (e) { resolve(false); }
   });
 }
-function validSave(s) { try { const o = JSON.parse(s || 'null'); return !!(o && o.v === 1); } catch (e) { return false; } }
+// Save format: v1 (original) and v2 (adds scene, lantern time, savedAt). v1 saves load and are upgraded on the next save.
+const SAVE_VERSION = 2;
+function parseSave(s) { try { const o = JSON.parse(s || 'null'); return (o && typeof o === 'object' && (o.v === 1 || o.v === 2)) ? o : null; } catch (e) { return null; } }
+function validSave(s) { return !!parseSave(s); }
 function playOf(s) { try { return JSON.parse(s).play || 0; } catch (e) { return 0; } }
 // Resolves once every backend has been checked, BEFORE the title menu is shown.
 async function initStorage() {
@@ -171,8 +174,34 @@ function storeSet(v) {
   if (store.idbOK && store.idb) idbPut(store.idb, SAVE_KEY, v).then((ok) => { if (!ok) { store.idbOK = false; if (!store.ls) store.kind = 'memory'; } });
 }
 function hasSave() { return validSave(storeGet()); }
-function loadSave() { try { const s = JSON.parse(storeGet() || 'null'); if (s && s.v === 1) { S = Object.assign(newSave(), s); return true; } } catch (e) {} return false; }
-function save() { try { if (scene === 'title' && !startedOnce) return; storeSet(JSON.stringify(S)); } catch (e) {} }
+function sanitizeSave(o) {
+  const d = newSave(), s = Object.assign({}, d, o);
+  const num = (v, def, lo, hi) => (typeof v === 'number' && isFinite(v)) ? Math.min(hi, Math.max(lo, v)) : def;
+  s.maxHearts = Math.round(num(s.maxHearts, d.maxHearts, 2, 40));
+  s.hearts = Math.round(num(s.hearts, s.maxHearts, 1, s.maxHearts));
+  s.glim = Math.round(num(s.glim, 0, 0, 99999));
+  s.bombs = Math.round(num(s.bombs, 0, 0, 99));
+  s.lanternMax = num(s.lanternMax, d.lanternMax, 30, 3600);
+  s.lantern = num(s.lantern, s.lanternMax, 0, s.lanternMax + 60);
+  s.play = num(s.play, 0, 0, 1e9);
+  s.x = num(s.x, d.x, -1e5, 1e5); s.y = num(s.y, d.y, -1e5, 1e5);
+  s.boatX = num(s.boatX, 0, 0, 1e5); s.boatY = num(s.boatY, 0, 0, 1e5);
+  for (const k of ['sword', 'boat', 'disc', 'bag', 'music']) s[k] = !!s[k];
+  for (const k of ['keys', 'flags', 'notes']) if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {};
+  if (typeof s.area !== 'string') s.area = 'ember';
+  if (s.scene !== 'sea' && s.scene !== 'area') s.scene = s.area === 'sea' ? 'sea' : 'area';
+  s.v = SAVE_VERSION;
+  return s;
+}
+function loadSave() { try { const o = parseSave(storeGet()); if (o) { S = sanitizeSave(o); return true; } } catch (e) {} return false; }
+function save() {
+  try {
+    if (scene === 'title' && !startedOnce) return;
+    if (typeof captureState === 'function') captureState();
+    S.v = SAVE_VERSION; S.savedAt = Date.now();
+    storeSet(JSON.stringify(S));
+  } catch (e) {}
+}
 let startedOnce = false; // never write a save from the title screen before a game has begun
 
 // ===================== AUDIO =====================
@@ -1069,6 +1098,31 @@ function solid(tx, ty) {
 }
 function sightBlock(tx, ty) { const c = tileAt(tx, ty); if (c === '#') return true; if (c === 'C') return !S.flags[flagKey('bomb', tx, ty)]; if (c === 'D') return !S.flags[flagKey('door', tx, ty)]; if (c === 'X') return !gateOpen(); return false; }
 function flyBlock(tx, ty) { const c = tileAt(tx, ty); if (c === '~' || c === 'g' || c === 'S') return false; if (A.occ[ty * A.w + tx] === 2) return false; return solid(tx, ty); }
+// ---------- save-state capture & autosave ----------
+// Copies the live position / scene / Moonlantern time into S right before every save.
+function captureState() {
+  try {
+    if (scene === 'area' && A) {
+      S.scene = 'area'; S.area = A.id;
+      if (!fade.phase || fade.phase === 2) { S.x = hero.x; S.y = hero.y; }
+    } else if (scene === 'sea') {
+      S.scene = 'sea'; S.area = 'sea'; S.boatX = boat.x; S.boatY = boat.y;
+    }
+    if (typeof lantern === 'number') S.lantern = lantern;
+  } catch (e) {}
+}
+let autoToastT = -99;
+// Autosave on key events. Shows a small, unobtrusive "Saved" note at most once every 6 s.
+function autosave(reason, quiet) {
+  try {
+    if (scene !== 'area' && scene !== 'sea' && scene !== 'ending') return;
+    save(); saveT = 0;
+    if (!quiet && scene !== 'ending' && time - autoToastT > 6) { autoToastT = time; toast('Saved', 'rgba(220,235,255,0.85)'); }
+  } catch (e) {}
+}
+function manualSave() {
+  try { save(); saveT = 0; autoToastT = time; toast(storagePersistent() ? 'Game saved' : 'Saved for this session only', '#d8f0ff'); SFX.chime(); } catch (e) {}
+}
 function loadArea(id, px, py) {
   const def = AREAS[id], rows = def.map, h = rows.length, w = rows[0].length;
   if (A && A.gfx && A.id !== id) { A.gfx.land.width = 0; A.gfx.water.width = 0; }
@@ -1093,7 +1147,7 @@ function loadArea(id, px, py) {
   pip.x = hero.x + 10; pip.y = hero.y;
   A.gfx = buildAreaGfx(A);
   mood = def.music; scene = 'area';
-  S.area = id; S.x = px; S.y = py; save();
+  S.area = id; S.x = px; S.y = py; autosave('area:' + id);
   banner = { text: def.name, t: 3 };
   snapCam();
 }
@@ -1188,12 +1242,12 @@ function die() {
 }
 function hitSwitch(tx, ty) {
   const k = A.id + ':gate'; if (S.flags[k]) { SFX.tick(); return; }
-  S.flags[k] = true; save(); SFX.chime(); shake = 4; flash = 0.15;
+  S.flags[k] = true; autosave('gate'); SFX.chime(); shake = 4; flash = 0.15;
   burst(tc(tx), tc(ty) - 10, 20, '#a8f0ff', 120, 'spark');
   toast('A gate rumbles open somewhere!', '#bff');
 }
 function openDoor(tx, ty) {
-  S.flags[flagKey('door', tx, ty)] = true; S.keys[A.id] = (S.keys[A.id] || 0) - 1; save();
+  S.flags[flagKey('door', tx, ty)] = true; S.keys[A.id] = (S.keys[A.id] || 0) - 1; autosave('door');
   SFX.door(); smoke(tc(tx), tc(ty) + 8, 10, 'rgba(160,140,120,'); toast('The door unlocks.');
 }
 function explode(b) {
@@ -1205,7 +1259,7 @@ function explode(b) {
   if (dist(b.x, b.y, hero.x, hero.y) < 34) hurtHero(1, b.x, b.y);
   for (let ty = Math.floor((b.y - R) / T); ty <= Math.floor((b.y + R) / T); ty++) for (let tx = Math.floor((b.x - R) / T); tx <= Math.floor((b.x + R) / T); tx++) {
     const c = tileAt(tx, ty), d = dist(b.x, b.y, tc(tx), tc(ty));
-    if (c === 'C' && d < R + 14 && !S.flags[flagKey('bomb', tx, ty)]) { S.flags[flagKey('bomb', tx, ty)] = true; save(); burst(tc(tx), tc(ty), 26, '#8a8aa0', 160); smoke(tc(tx), tc(ty), 10); setTimeout(() => { SFX.chime(); toast('You blasted open a hidden path!', '#ffd'); }, 300); }
+    if (c === 'C' && d < R + 14 && !S.flags[flagKey('bomb', tx, ty)]) { S.flags[flagKey('bomb', tx, ty)] = true; autosave('bombwall'); burst(tc(tx), tc(ty), 26, '#8a8aa0', 160); smoke(tc(tx), tc(ty), 10); setTimeout(() => { SFX.chime(); toast('You blasted open a hidden path!', '#ffd'); }, 300); }
     if (c === 'g' && d < R + 8 && !A.cut.has(tx + ',' + ty)) cutBush(tx, ty);
   }
 }
@@ -1257,19 +1311,19 @@ function award(item, after) {
     case 'pearl': S.flags.pearl = true; break;
     case 'heart': S.maxHearts += 2; S.hearts = S.maxHearts; break;
   }
-  save(); SFX.chest();
+  autosave('item:' + item); SFX.chest();
   say(ITEMS[item].lines, '', after);
 }
 function openChest(c) {
   if (c.open) return; c.open = true; S.flags['chest:' + c.id] = true;
   for (let i = 0; i < 24; i++) { const a = rnd(TAU), l = rnd(0.6, 1.2); part({ x: c.x, y: c.y - 14, z: 10, vx: Math.cos(a) * rnd(20, 70), vy: Math.sin(a) * rnd(10, 40), vz: rnd(40, 120), g: 80, life: l, max: l, size: rnd(1.5, 3), col: '#fff2b0', type: 'spark' }); }
   c.reveal = 1.6;
-  award(c.item, c.item === 'pearl' ? () => { startFade(() => { scene = 'ending'; endingT = 0; mood = 'title'; save(); }); } : undefined);
+  award(c.item, c.item === 'pearl' ? () => { startFade(() => { scene = 'ending'; endingT = 0; mood = 'title'; autosave('ending', true); }); } : undefined);
 }
 function talk(n) {
   if (n.talk === 'marrow') {
     if (!S.sword) say(['Ahoy, Wren! Pip told me you\'d be along.', 'The great lighthouse went dark last night. No light means no safe passage on the Lantern Sea.', 'Fetch the old blade from the chest in the grove up north before anything else. The sea isn\'t kind to the unarmed.'], 'Marrow');
-    else if (!S.boat) say(['That\'s the spirit! Take my skiff, the Gull\'s Wing.', 'Out at sea, DRAW your course on the water with your finger and she\'ll follow it.', 'Head for the Hollow Temple in the middle of the sea. They say the Dawn Pearl that fed the lighthouse sleeps deep inside.', 'Mind the Wardens in there. Nothing harms them. And the temple air only lets a Moonlantern burn for so long.'], 'Marrow', () => { S.boat = true; save(); SFX.chest(); toast('You can now Set Sail from the dock!', '#ffd'); });
+    else if (!S.boat) say(['That\'s the spirit! Take my skiff, the Gull\'s Wing.', 'Out at sea, DRAW your course on the water with your finger and she\'ll follow it.', 'Head for the Hollow Temple in the middle of the sea. They say the Dawn Pearl that fed the lighthouse sleeps deep inside.', 'Mind the Wardens in there. Nothing harms them. And the temple air only lets a Moonlantern burn for so long.'], 'Marrow', () => { S.boat = true; autosave('boat'); SFX.chest(); toast('You can now Set Sail from the dock!', '#ffd'); });
     else if (S.flags.pearl) say(['The Pearl! I knew you had it in you, Wren.'], 'Marrow');
     else say(['Stand at the end of the dock and tap "Set Sail" when you\'re ready.', objective()], 'Marrow');
   } else if (n.talk === 'cora') {
@@ -1294,7 +1348,7 @@ function buy(it) {
   if (it.id === 'tonic') S.hearts = S.maxHearts;
   if (it.id === 'bombs') S.bombs = Math.min(20, S.bombs + 5);
   if (it.id === 'oil') { S.flags.oil = true; S.lanternMax += 60; }
-  toast('Bought ' + it.name + '!', '#ffd'); save();
+  toast('Bought ' + it.name + '!', '#ffd'); autosave('shop', true);
 }
 
 // ---------- interaction ----------
@@ -1400,7 +1454,7 @@ function updateArea(dt) {
     if (e.t === 'enemy') updateEnemy(e, dt, busy);
     else if (e.t === 'guard') updateGuard(e, dt, busy);
     else if (e.t === 'boss') updateBoss(e, dt, busy);
-    else if (e.t === 'shard' && !busy && dist(hero.x, hero.y, e.x, e.y) < 18) { e.dead = true; S.flags['shard:' + e.id] = true; lantern = Math.min(S.lanternMax + 60, lantern + 30); SFX.shard(); toast('+30 seconds of moonlight!', '#d8d0ff'); burst(e.x, e.y - 14, 18, '#c8c0ff', 100, 'spark'); save(); }
+    else if (e.t === 'shard' && !busy && dist(hero.x, hero.y, e.x, e.y) < 18) { e.dead = true; S.flags['shard:' + e.id] = true; lantern = Math.min(S.lanternMax + 60, lantern + 30); SFX.shard(); toast('+30 seconds of moonlight!', '#d8d0ff'); burst(e.x, e.y - 14, 18, '#c8c0ff', 100, 'spark'); autosave('shard'); }
     else if (e.t === 'portal' && !busy && dist(hero.x, hero.y, e.x, e.y) < 16) { startFade(() => loadArea('coral', tc(11), tc(4) + 6)); }
     else if (e.t === 'chest' && e.reveal) e.reveal = Math.max(0, e.reveal - dt);
   }
@@ -1413,6 +1467,7 @@ function updateArea(dt) {
       if (p.t === 'glim') { S.glim += p.v; SFX.pickup(); burst(p.x, p.y - 6, 6, '#fff2a0', 50, 'spark'); }
       else if (p.t === 'heart') { S.hearts = Math.min(S.maxHearts, S.hearts + 2); SFX.heart(); }
       pickups.splice(i, 1);
+      autosave('pickup', true);
     }
   }
   // bombs
@@ -1528,7 +1583,7 @@ function hitBoss(b, dmg) {
   if (b.hurt > 0) return;
   b.hp -= dmg; b.hurt = 0.4; SFX.hit(); shake = 5; burst(b.x, b.y - 20, 16, '#ffd0a0', 140, 'spark');
   if (b.hp <= 0) {
-    b.state = 'dead'; b.dead = true; S.flags.boss = true; save(); mood = 'cave';
+    b.state = 'dead'; b.dead = true; S.flags.boss = true; autosave('boss'); mood = 'cave';
     for (let i = 0; i < 6; i++) setTimeout(() => { SFX.boom(); smoke(b.x + rnd(-30, 30), b.y + rnd(-20, 10), 8, 'rgba(200,120,90,'); burst(b.x, b.y - 20, 20, '#ff8a5a', 200); shake = 6; }, i * 180);
     setTimeout(() => { ents.push({ t: 'portal', x: tc(10.5), y: tc(2.5) }); award('heart', () => award('chart2')); }, 1300);
   }
@@ -1541,7 +1596,7 @@ function enterSea(fromId) {
   if (A && A.gfx) { A.gfx.land.width = 0; A.gfx.water.width = 0; A.gfx = null; }
   scene = 'sea'; mood = 'sea'; overlay = null; aiming = false; disc = null; parts = [];
   boat.x = isl.x; boat.y = isl.y + isl.r + 70; boat.ang = Math.PI / 2; boat.route = []; boat.speed = 0; boat.inv = 1;
-  S.area = 'sea'; S.boatX = boat.x; S.boatY = boat.y; save();
+  S.area = 'sea'; S.boatX = boat.x; S.boatY = boat.y; autosave('sea');
   if (!seaGfx) seaGfx = buildSeaGfx();
   banner = { text: 'The Lantern Sea', t: 2.5 };
   const z = seaZoom(); cam.x = boat.x - W / z / 2; cam.y = boat.y - H / z / 2;
@@ -2273,7 +2328,7 @@ let mapTool = 'red', mapStroke = null;
 function mapKey() { return scene === 'sea' ? 'sea' : A.id; }
 function mapSrc() { return scene === 'sea' ? { w: SEA.w, h: SEA.h } : { w: A.w * T, h: A.h * T }; }
 function mapRect() { const src = mapSrc(), top = 64, bot = 76, aw = W - 24, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc; return { x: (W - w) / 2, y: top + (ah - h) / 2, w, h, sc }; }
-function mapTools() { const ids = [['red', 'Red ink'], ['blue', 'Blue ink'], ['erase', 'Eraser'], ['clear', 'Clear'], ['close', 'Close']]; const bw = Math.min(84, (W - 24) / 5 - 6); return ids.map((t, i) => ({ id: t[0], label: t[1], x: W / 2 + (i - 2) * (bw + 6), y: H - 40, w: bw, h: 34 })); }
+function mapTools() { const ids = [['red', 'Red ink'], ['blue', 'Blue ink'], ['erase', 'Eraser'], ['clear', 'Clear'], ['save', 'Save'], ['close', 'Close']]; const bw = Math.min(84, (W - 24) / ids.length - 6); return ids.map((t, i) => ({ id: t[0], label: t[1], x: W / 2 + (i - (ids.length - 1) / 2) * (bw + 6), y: H - 40 - (touchUI ? safe.b : 0), w: bw, h: 34 })); }
 function drawMapOverlay() {
   ctx.fillStyle = 'rgba(6,6,16,0.82)'; ctx.fillRect(0, 0, W, H);
   const r = mapRect();
@@ -2605,7 +2660,7 @@ function gpConfirm() {
   if (scene === 'ending') { if (endingT > 4) startFade(() => { scene = 'title'; mood = 'title'; parts = []; showTitleMenu(); }); return; }
   if (dialog) { advanceDialog(); return; }
   if (overlay === 'shop') { const r = shopRows()[gp.shopSel]; if (!r) return; if (r.close) { overlay = null; say(['Come back anytime!'], 'Nettle'); } else buy(r.it); return; }
-  if (overlay === 'map') { const t = mapTools()[gp.mapSel]; if (!t) return; if (t.id === 'close') overlay = null; else if (t.id === 'clear') { S.notes[mapKey()] = []; save(); } else mapTool = t.id; SFX.tick(); return; }
+  if (overlay === 'map') { const t = mapTools()[gp.mapSel]; if (!t) return; mapToolAction(t.id); return; }
   pressA();
 }
 function gpBack() {
@@ -2673,11 +2728,28 @@ function continueGame() {
   startedOnce = true;
   if (!loadSave()) { newGame(); return; }
   startFade(() => {
-    if (S.area === 'sea') { enterSea('ember'); boat.x = S.boatX || boat.x; boat.y = S.boatY || boat.y; const z = seaZoom(); cam.x = boat.x - W / z / 2; cam.y = boat.y - H / z / 2; }
-    else if (AREAS[S.area] && AREAS[S.area].timed) enterSea('temple');
-    else if (AREAS[S.area]) { loadArea(S.area, S.x, S.y); if (boxBlocked(hero.x, hero.y, 6)) { const sp = A.def.spawn; hero.x = tc(sp[0]); hero.y = tc(sp[1]); snapCam(); } }
-    else loadArea('ember', tc(11), tc(15));
+    try {
+      // enterSea/loadArea autosave as they start, which would overwrite the saved boat spot / lantern time: keep them first
+      const keepBoatX = S.boatX, keepBoatY = S.boatY, keepLantern = S.lantern;
+      if (S.area === 'sea' || S.scene === 'sea') {
+        enterSea('ember');
+        if (keepBoatX > 0 && keepBoatY > 0) { boat.x = keepBoatX; boat.y = keepBoatY; S.boatX = keepBoatX; S.boatY = keepBoatY; }
+        const z = seaZoom(); cam.x = boat.x - W / z / 2; cam.y = boat.y - H / z / 2;
+      } else if (AREAS[S.area]) {
+        // islands and both Hollow Temple floors resume exactly where the player stood
+        loadArea(S.area, S.x, S.y);
+        if (AREAS[S.area].timed && typeof keepLantern === 'number') { lantern = keepLantern; S.lantern = keepLantern; }
+        if (boxBlocked(hero.x, hero.y, 6)) { const sp = A.def.spawn; hero.x = tc(sp[0]); hero.y = tc(sp[1]); snapCam(); }
+      } else loadArea('ember', tc(11), tc(15));
+    } catch (e) { try { loadArea('ember', tc(11), tc(15)); } catch (e2) {} }
   });
+}
+function mapToolAction(id) {
+  if (id === 'close') overlay = null;
+  else if (id === 'clear') { S.notes[mapKey()] = []; save(); }
+  else if (id === 'save') manualSave();
+  else mapTool = id;
+  SFX.tick();
 }
 function pressButton(b) {
   SFX.tick();
@@ -2735,7 +2807,7 @@ function onDown(e) {
   for (const b of uiButtons()) if (hitButton(b, sx, sy)) { pressButton(b); return; }
   if (overlay === 'map') {
     for (const t of mapTools()) if (Math.abs(sx - t.x) < t.w / 2 && Math.abs(sy - t.y) < t.h / 2) {
-      if (t.id === 'close') overlay = null; else if (t.id === 'clear') { S.notes[mapKey()] = []; save(); } else mapTool = t.id; SFX.tick(); return;
+      mapToolAction(t.id); return;
     }
     const r = mapRect(); if (sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h) { ptr = { id: e.pointerId, mode: 'map' }; if (mapTool !== 'erase') mapStroke = { c: mapTool, p: [[(sx - r.x) / r.w, (sy - r.y) / r.h]] }; else eraseAt(sx, sy); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }
     return;
@@ -2903,7 +2975,7 @@ function update(dt) {
   if (scene === 'area') updateArea(dt);
   else if (scene === 'sea') updateSea(dt);
   else { updateParts(dt); if (scene === 'ending') endingT += dt; }
-  if (scene === 'area' || scene === 'sea') { S.play += dt; saveT += dt; if (saveT > 8) { saveT = 0; if (scene === 'area') { S.x = hero.x; S.y = hero.y; } save(); } }
+  if (scene === 'area' || scene === 'sea') { S.play += dt; saveT += dt; if (saveT > 30) { saveT = 0; if (scene === 'area') { S.x = hero.x; S.y = hero.y; } save(); } }
 }
 function render() {
   ctx.imageSmoothingEnabled = true;
