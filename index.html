@@ -14,6 +14,31 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0b1430">
 <style>html,body{margin:0;height:100%;background:#0b1430;overflow:hidden;overscroll-behavior:none}canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}</style>
+<!-- ls-head-start -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta http-equiv="Cache-Control" content="no-cache">
+<meta name="lanternsea-build" content="gp-fix-2026-12-16">
+<script>
+// Update check: if a newer build is published, reload once with a cache-busting query so the
+// home-screen app does not keep running an old cached copy.
+(function () {
+  var BUILD = "gp-fix-2026-12-16";
+  window.__lsBuild = BUILD;
+  try {
+    if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || !j.build || j.build === BUILD) return;
+      var key = 'lanternsea_upd_' + j.build;
+      try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) {}
+      var q = location.search.replace(/[?&]v=[^&]*/g, '').replace(/^&/, '?');
+      q += (q ? '&' : '?') + 'v=' + encodeURIComponent(j.build);
+      location.replace(location.pathname + q + location.hash);
+    }).catch(function () {});
+  } catch (e) {}
+})();
+</script>
+<!-- ls-head-end -->
 </head>
 <body>
 <canvas id="game" tabindex="0"></canvas>
@@ -2536,20 +2561,30 @@ function padDown(e, sx, sy) {
 
 
 // ===================== GAMEPAD (standard Gamepad API, polled every frame) =====================
+const gpd = { calls: 0, found: 0, raw: null, rawType: '', err: '', noApi: false, events: { connected: 0, disconnected: 0 }, rescans: 0, lastRescan: '', everFound: false, standalone: false };
 const gp = { using: false, connected: false, blocked: false, supported: false, id: '', nintendo: false, index: -1,
   mx: 0, my: 0, mag: 0, prev: [], navDir: 0, navT: 0, shopSel: 0, mapSel: 4, pads: [] };
 function gpActive() { return gp.using; }
 function gpScan() {
   let list = null;
-  try { if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return []; list = navigator.getGamepads(); }
-  catch (e) { gp.blocked = true; return []; }
-  const out = []; try { for (const p of list || []) if (p && p.connected !== false) out.push(p); } catch (e) {}
+  gpd.calls++;
+  try {
+    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') { gpd.noApi = true; return []; }
+    list = navigator.getGamepads();
+  } catch (e) { gp.blocked = true; gpd.err = String(e && e.message || e); return []; }
+  gpd.raw = list; gpd.rawType = list == null ? String(list) : (Object.prototype.toString.call(list) + ' len ' + (list.length === undefined ? '?' : list.length));
+  const out = [];
+  try {
+    if (list && typeof list.length === 'number') { for (let i = 0; i < list.length; i++) { const p = list[i]; if (p && p.connected !== false) out.push(p); } }
+    else if (list && typeof list[Symbol.iterator] === 'function') { for (const p of list) if (p && p.connected !== false) out.push(p); }
+  } catch (e) { gpd.err = String(e && e.message || e); }
+  gpd.found = out.length;
   return out;
 }
 function gpIsNintendo(id) { return /nintendo|switch|joy-?con|057e|pro controller/i.test(String(id || '')); }
 function gpEngage() { if (!gp.using) { gp.using = true; toast('Controller connected', '#d8f0ff'); } }
 function gpRelease() { gp.using = false; }
-function gpBtn(p, i) { const b = p.buttons && p.buttons[i]; return !!b && (b.pressed || b.value > 0.5); }
+function gpBtn(p, i) { const b = p.buttons && p.buttons[i]; if (b == null) return false; return typeof b === 'number' ? b > 0.5 : !!(b.pressed || b.value > 0.5); }
 function gpEdge(p, i) { return gpBtn(p, i) && !gp.prev[i]; }
 function gpMenuMove(dx, dy) {
   const horiz = Math.abs(dx) > Math.abs(dy);
@@ -2598,7 +2633,9 @@ function pollGamepad(dt) {
   let dx = (gpBtn(p, 15) ? 1 : 0) - (gpBtn(p, 14) ? 1 : 0), dy = (gpBtn(p, 13) ? 1 : 0) - (gpBtn(p, 12) ? 1 : 0);
   if (dx || dy) { const d = Math.hypot(dx, dy); mx = dx / d; my = dy / d; mag = 1; }
   gp.mx = mx; gp.my = my; gp.mag = mag;
-  const anyInput = mag > 0 || p.buttons.some((b) => b && (b.pressed || b.value > 0.3)) || (p.axes || []).some((v, i) => i >= 2 && Math.abs(v) > 0.5);
+  let anyBtn = false; try { const bl = p.buttons || []; for (let i = 0; i < bl.length; i++) { const b = bl[i]; if (b != null && (typeof b === 'number' ? b > 0.3 : (b.pressed || b.value > 0.3))) { anyBtn = true; break; } } } catch (e) {}
+  let anyAx = false; try { const al2 = p.axes || []; for (let i = 2; i < al2.length; i++) if (Math.abs(al2[i]) > 0.5) { anyAx = true; break; } } catch (e) {}
+  const anyInput = mag > 0 || anyBtn || anyAx;
   if (anyInput && !gp.using) gpEngage();
   // menu navigation with repeat
   const inMenu = scene === 'title' || overlay === 'shop' || overlay === 'map';
@@ -2618,7 +2655,7 @@ function pollGamepad(dt) {
   if (gpEdge(p, Y) && scene === 'area' && !dialog && !overlay && !fade.phase) placeBomb();
   if (gpEdge(p, 9) && (scene === 'area' || scene === 'sea') && !dialog && !fade.phase && overlay !== 'shop') { overlay = overlay === 'map' ? null : 'map'; mapStroke = null; gp.mapSel = 4; SFX.tick(); }
   if (gpEdge(p, 8) && (scene === 'area' || scene === 'sea') && !dialog && !overlay && !fade.phase) { if (scene === 'sea') say([objective()], 'Pip'); else pipHint(); }
-  gp.prev = []; for (let i = 0; i < p.buttons.length; i++) gp.prev[i] = gpBtn(p, i);
+  gp.prev = []; try { const bl = p.buttons || []; for (let i = 0; i < bl.length; i++) gp.prev[i] = gpBtn(p, i); } catch (e) {}
 }
 
 // ===================== INPUT =====================
@@ -2875,7 +2912,9 @@ function render() {
   else if (scene === 'sea') { renderSea(); drawHUD(); }
   else if (scene === 'ending') renderEnding();
   drawTouchControls();
+  try { drawGpHint(); } catch (e) {}
   if (fatalErr) drawFatal();
+  try { drawGpDebug(); } catch (e) {}
 }
 function frame(now) {
   if (!running) return;
@@ -2887,6 +2926,109 @@ function frame(now) {
 const gpConn = () => { try { gp.connected = false; } catch (e) {} };
 const gpDisc = () => { try { if (!gpScan().length) { gp.connected = false; gpRelease(); } } catch (e) {} };
 try { window.addEventListener('gamepadconnected', gpConn); window.addEventListener('gamepaddisconnected', gpDisc); } catch (e) {}
+
+// ---------- controller reliability for iOS home-screen web apps ----------
+// getGamepads is still polled every frame; these hooks only add extra checks and diagnostics.
+const LS_BUILD = 'gp-fix-2026-12-16';
+try {
+  gpd.standalone = (typeof navigator !== 'undefined' && navigator.standalone === true) ||
+    !!(window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches));
+} catch (e) {}
+function gpRescan(why) {
+  try {
+    gpd.rescans++; gpd.lastRescan = why;
+    const pads = gpScan();
+    if (pads.length) gpd.everFound = true;
+  } catch (e) {}
+}
+try {
+  const gestureRescan = (e) => { gpRescan(e && e.type || 'gesture'); try { if (document.activeElement !== cv) cv.focus({ preventScroll: true }); } catch (er) {} };
+  for (const t of ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'keydown']) window.addEventListener(t, gestureRescan, { passive: true, capture: true });
+  window.addEventListener('focus', () => gpRescan('focus'));
+  window.addEventListener('pageshow', () => gpRescan('pageshow'));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) gpRescan('visible'); });
+  window.addEventListener('gamepadconnected', () => { gpd.events.connected++; gpRescan('gamepadconnected'); });
+  window.addEventListener('gamepaddisconnected', () => { gpd.events.disconnected++; });
+} catch (e) {}
+
+// controller hint (title screen only, until a pad is seen)
+function drawGpHint() {
+  if (scene !== 'title' || gpd.everFound || gp.connected || title.phase === 'confirm') return;
+  if (!(gpd.standalone || touchUI)) return;
+  try {
+    const txt = gpd.noApi ? 'Controller not available in this view' : 'Using a controller? Press any button on it';
+    ctx.save(); ctx.font = FONT(600, 12); ctx.textAlign = 'center';
+    const w = ctx.measureText(txt).width + 22, h = 22;
+    const btns = title.phase === 'loading' ? null : titleButtons();
+    let y = btns && btns.length ? btns[0].y - 16 - h : Math.min(H * 0.5, H - safe.b - 140);
+    ctx.fillStyle = 'rgba(8,12,30,0.55)'; rr(W / 2 - w / 2, y, w, h, 11); ctx.fill();
+    ctx.fillStyle = 'rgba(216,240,255,0.92)'; ctx.fillText(txt, W / 2, y + 15);
+    ctx.restore();
+  } catch (e) {}
+}
+
+// optional debug overlay: ?debug=1 in the URL, or press and hold the LANTERNSEA title for ~1.2 s
+const gpdbg = { on: false, hold: null, lines: [] };
+try { const q = new URLSearchParams(location.search); if (q.get('debug') === '1' || q.get('gpdebug') === '1') gpdbg.on = true; } catch (e) {}
+function gpTitleHit(sx, sy) {
+  if (scene !== 'title') return false;
+  const ts = clamp(W * 0.12, 34, 76), ty = H * 0.25;
+  return Math.abs(sx - W / 2) < Math.min(W * 0.45, ts * 4.2) && sy > ty - ts * 1.15 && sy < ty + ts * 0.95;
+}
+try {
+  cv.addEventListener('pointerdown', (e) => {
+    const [sx, sy] = evPos(e);
+    if (gpdbg.on) {
+      // tap the overlay to close it
+      if (sy < safe.t + 40 + gpdbg.lines.length * 14 && sx < W * 0.98) { gpdbg.on = false; gpdbg.closedAt = performance.now(); }
+      return;
+    }
+    if (gpTitleHit(sx, sy)) gpdbg.hold = { id: e.pointerId, x: sx, y: sy, t: performance.now() };
+  }, { passive: true, capture: true });
+  const cancelHold = (e) => { if (gpdbg.hold && (!e || e.pointerId === undefined || e.pointerId === gpdbg.hold.id)) gpdbg.hold = null; };
+  cv.addEventListener('pointerup', cancelHold, { passive: true, capture: true });
+  cv.addEventListener('pointercancel', cancelHold, { passive: true, capture: true });
+  cv.addEventListener('pointermove', (e) => { const h = gpdbg.hold; if (!h || e.pointerId !== h.id) return; const [sx, sy] = evPos(e); if (Math.hypot(sx - h.x, sy - h.y) > 14) gpdbg.hold = null; }, { passive: true, capture: true });
+} catch (e) {}
+function gpFmtBtn(b) { if (b == null) return '0'; if (typeof b === 'number') return b > 0.1 ? b.toFixed(1) : '0'; return b.pressed ? '1' : (b.value > 0.1 ? (+b.value).toFixed(1) : '0'); }
+function drawGpDebug() {
+  if (gpdbg.hold && performance.now() - gpdbg.hold.t > 1200) { gpdbg.hold = null; gpdbg.on = true; try { toast('Controller debug on', '#d8f0ff'); } catch (e) {} }
+  if (!gpdbg.on) return;
+  const L = [];
+  try {
+    L.push('Lanternsea controller debug  build ' + LS_BUILD + '   (tap here to close)');
+    let dm = '?'; try { dm = ['standalone', 'fullscreen', 'minimal-ui', 'browser'].filter((m) => matchMedia('(display-mode: ' + m + ')').matches).join(',') || 'none'; } catch (e) {}
+    L.push('standalone: ' + gpd.standalone + '  nav.standalone: ' + String(navigator.standalone) + '  display-mode: ' + dm);
+    let foc = '?'; try { foc = String(document.hasFocus()); } catch (e) {}
+    L.push('hasFocus: ' + foc + '  visible: ' + String(document.visibilityState) + '  activeEl: ' + String(document.activeElement && document.activeElement.tagName) + '  secure: ' + String(window.isSecureContext));
+    L.push('getGamepads: ' + (gpd.noApi ? 'NOT AVAILABLE' : gpd.rawType) + (gp.blocked ? '  BLOCKED' : '') + (gpd.err ? '  err: ' + gpd.err : ''));
+    const raw = gpd.raw; let slots = 0;
+    if (raw && typeof raw.length === 'number') for (let i = 0; i < raw.length; i++) {
+      const p = raw[i]; slots++;
+      if (!p) { L.push(' [' + i + '] ' + String(p)); continue; }
+      let btns = ''; try { const bl = p.buttons || []; for (let k = 0; k < bl.length; k++) btns += gpFmtBtn(bl[k]); } catch (e) { btns = '?'; }
+      let ax = ''; try { ax = Array.prototype.map.call(p.axes || [], (v) => (+v).toFixed(2)).join(' '); } catch (e) { ax = '?'; }
+      L.push(' [' + i + '] ' + String(p.id).slice(0, 34));
+      L.push('    map:' + String(p.mapping || "''") + ' conn:' + String(p.connected) + ' btn:' + btns);
+      L.push('    axes: ' + ax);
+    }
+    if (!slots) L.push(' (no gamepad slots returned)');
+    L.push('polls: ' + gpd.calls + '  events conn/disc: ' + gpd.events.connected + '/' + gpd.events.disconnected + '  rescans: ' + gpd.rescans + ' (' + gpd.lastRescan + ')');
+    L.push('using: ' + gp.using + '  connected: ' + gp.connected + '  nintendo: ' + gp.nintendo + '  touchUI: ' + touchUI);
+    let ua = ''; try { ua = navigator.userAgent; } catch (e) {}
+    const m = ua.match(/(iPhone OS|CPU OS|Version) [\d_.]+/g); L.push('ua: ' + (m ? m.join(' ') : ua.slice(0, 60)));
+  } catch (e) { L.push('debug error: ' + String(e && e.message || e)); }
+  gpdbg.lines = L;
+  try {
+    ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const fs = W < 420 ? 10 : 12, lh = fs + 3, x = safe.l + 6, y0 = safe.t + 6;
+    ctx.font = '600 ' + fs + 'px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+    let mw = 0; for (const l of L) mw = Math.max(mw, ctx.measureText(l).width);
+    ctx.fillStyle = 'rgba(0,0,0,0.82)'; ctx.fillRect(x, y0, Math.min(W - x - 4, mw + 12), L.length * lh + 10);
+    ctx.fillStyle = '#b8ffb8'; L.forEach((l, i) => ctx.fillText(l, x + 6, y0 + 6 + fs + i * lh));
+    ctx.restore();
+  } catch (e) {}
+}
 fitSetup();
 readSafeArea();
 resize();
