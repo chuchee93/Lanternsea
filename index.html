@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="exp2-2026-12-16">
+<meta name="lanternsea-build" content="exp2-hud-2026-12-16">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "exp2-2026-12-16";
+  var BUILD = "exp2-hud-2026-12-16";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -2978,8 +2978,6 @@ function uiButtons() {
   const b = [], R = clamp(Math.min(W, H) * 0.085, 27, 40);
   if (scene === 'area' || scene === 'sea') {
     b.push({ id: 'map', x: W - R * 0.8 - 10, y: R * 0.8 + 10, r: R * 0.72, icon: 'map' });
-    b.push({ id: 'music', x: W - R * 2.4 - 12, y: R * 0.8 + 10, r: R * 0.6, icon: 'music' });
-    b.push({ id: 'hint', x: W - R * 3.75 - 14, y: R * 0.8 + 10, r: R * 0.6, icon: 'hint' });
   }
   if (dialog || overlay || fade.phase) return b;
   if (scene === 'area') {
@@ -3134,7 +3132,7 @@ let mapTool = 'red', mapStroke = null;
 function mapKey() { return scene === 'sea' ? 'sea' : A.id; }
 function mapSrc() { return scene === 'sea' ? { w: SEA.w - seaX0(), h: SEA.h, x0: seaX0() } : { w: A.w * T, h: A.h * T, x0: 0 }; }
 function mapRect() { const src = mapSrc(), top = 64, bot = 76, aw = W - 24, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc, fx = (W - w) / 2; return { x: fx - src.x0 * sc, y: top + (ah - h) / 2, w: w + src.x0 * sc, h, sc, fx, fw: w }; }
-function mapTools() { const ids = [['red', 'Red ink'], ['blue', 'Blue ink'], ['erase', 'Eraser'], ['clear', 'Clear'], ['items', 'Items'], ['save', 'Save'], ['close', 'Close']]; const bw = Math.min(84, (W - 24) / ids.length - 6); return ids.map((t, i) => ({ id: t[0], label: t[1], x: W / 2 + (i - (ids.length - 1) / 2) * (bw + 6), y: H - 40 - (touchUI ? safe.b : 0), w: bw, h: 34 })); }
+function mapTools() { const ids = [['red', 'Red ink'], ['blue', 'Blue ink'], ['erase', 'Eraser'], ['clear', 'Clear'], ['items', 'Items'], ['music', S.music ? 'Music On' : 'Music Off'], ['save', 'Save'], ['close', 'Close']]; const bw = Math.min(84, (W - 24) / ids.length - 6); return ids.map((t, i) => ({ id: t[0], label: t[1], x: W / 2 + (i - (ids.length - 1) / 2) * (bw + 6), y: H - 40 - (touchUI ? safe.b : 0), w: bw, h: 34 })); }
 function drawMapOverlay() {
   ctx.fillStyle = 'rgba(6,6,16,0.82)'; ctx.fillRect(0, 0, W, H);
   const r = mapRect();
@@ -3569,6 +3567,7 @@ function mapToolAction(id) {
   else if (id === 'clear') { S.notes[mapKey()] = []; save(); }
   else if (id === 'save') manualSave();
   else if (id === 'items') { openRemap(); }
+  else if (id === 'music') { setMusic(!S.music); save(); }
   else mapTool = id;
   SFX.tick();
 }
@@ -3809,7 +3808,7 @@ function render() {
   else if (scene === 'ending') renderEnding();
   drawTouchControls();
   try { drawItemRing(); } catch (e) { window.__ringErr = String(e && e.stack || e); }
-  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
+  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
   try { drawGpHint(); } catch (e) {}
   if (fatalErr) drawFatal();
   try { drawGpDebug(); } catch (e) {}
@@ -3982,7 +3981,7 @@ function itemRingLayout() {
   let size = 96, slotR = 15.5;
   if (H < 340) { size = 84; slotR = 13.5; }
   const cx = W - safe.r - 10 - size / 2; // 10 px: the bomb count badge sticks ~1-1.5 px past the ring edge
-  let top = rowBottom + 12; // >= 8 px clear of the map/music/hint buttons, including the gold press flash
+  let top = rowBottom + 12; // >= 8 px clear of the map button (the only top-right HUD button), including the gold press flash
   if (scene === 'area' && A && A.def.timed) {
     const w = clamp(W * 0.42, 140, 240), lx0 = W / 2 - w / 2 - 30, lx1 = W / 2 + w / 2 + 30, ly = W < 600 ? 66 : 14;
     if (cx - size / 2 < lx1 + 8 && cx + size / 2 > lx0 - 8) top = Math.max(top, ly - 6 + 40 + 8);
