@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="exp5-2026-12-16">
+<meta name="lanternsea-build" content="exp6-2026-12-16">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "exp5-2026-12-16";
+  var BUILD = "exp6-2026-12-16";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -192,7 +192,7 @@ function sanitizeSave(o) {
   if (typeof s.area !== 'string') s.area = 'ember';
   if (s.scene !== 'sea' && s.scene !== 'area') s.scene = s.area === 'sea' ? 'sea' : 'area';
   // D-pad item slots (added later): default for old saves; four different items out of the five
-  const dirs = ['up', 'right', 'down', 'left'], items = ['disc', 'bomb', 'lantern', 'pip', 'lens'];
+  const dirs = ['up', 'right', 'down', 'left'], items = ['disc', 'bomb', 'lantern', 'pip', 'lens', 'sight'];
   const dp = s.dpad;
   const okDp = dp && typeof dp === 'object' && dirs.every((d) => items.includes(dp[d])) && new Set(dirs.map((d) => dp[d])).size === 4;
   s.dpad = okDp ? { up: dp.up, right: dp.right, down: dp.down, left: dp.left } : Object.assign({}, d.dpad);
@@ -1093,7 +1093,7 @@ function solid(tx, ty) {
   if (!A || tx < 0 || ty < 0 || tx >= A.w || ty >= A.h) return true;
   const c = A.tiles[ty][tx];
   if (A.occ[ty * A.w + tx]) return true;
-  if (A.def.cis || A.def.spire || c === 'v' || c === '^') { const r4 = expSolid4(c, tx, ty); if (r4 !== undefined) return r4; }
+  if (A.def.cis || A.def.spire || c === 'v' || c === '^' || c === 'H') { const r4 = expSolid4(c, tx, ty); if (r4 !== undefined) return r4; }
   switch (c) {
     case '~': case '#': case 'T': case 'P': case 'R': case 'S': return true;
     case 'g': return !A.cut.has(tx + ',' + ty);
@@ -1213,6 +1213,7 @@ function hitArea(x, y, rad, ang, half, dmg, src) {
     else if (e.t === 'boss' && e.hp > 0 && e.state !== 'sleep' && inArc(x, y, e.x, e.y - 14, rad + e.r, ang, half)) hitBoss(e, dmg, src);
     else if (e.t === 'maw') mawHit(e, dmg, x, y, rad, ang, half);
     else if (e.t === 'roc') rocHit(e, dmg, x, y, rad, ang, half);
+    else if (e.t === 'wprime' || e.t === 'wshade') wpHit(e, dmg, x, y, rad, ang, half);
     else if (e.t === 'guard' && inArc(x, y, e.x, e.y - 16, rad + 12, ang, half) && !clinked) { clinked = true; SFX.clink(); burst(e.x, e.y - 20, 8, '#ffe8a0', 90, 'spark'); toast('Wardens are invulnerable. Sneak past!'); }
   }
   const t0x = Math.floor((x - rad) / T), t1x = Math.floor((x + rad) / T), t0y = Math.floor((y - rad) / T), t1y = Math.floor((y + rad) / T);
@@ -2294,7 +2295,7 @@ Object.assign(AREAS, {
 });
 AREAS.highcairn.ents.push({ t: 'sign', x: 14, y: 7, text: ['A carving in the cliff face, half hidden by lichen:', 'Three bells hang in a row. The largest is cut first, then the smallest, then the middle one. A wavy line runs from each bell to the next.'] });
 // ---------- story state helpers ----------
-function trailDone() { return [S.flags.ribbon && S.flags.scrap, S.flags.tidewell, S.flags.bellFixed, S.flags.wake].filter(Boolean).length; }
+function trailDone() { return [S.flags.ribbon && S.flags.scrap, S.flags.tidewell, S.flags.bellFixed, S.flags.wake].filter(Boolean).length + trailDone6(); }
 function bellSeq() { return (S.flags.bells || '').split(',').filter(Boolean); }
 let anchors = [], bellEcho = null, coveT = 0, chestRiseT = 0, squallFlash = 0, curWarnT = 0, sqWarnT = 0;
 function expObjective3() {
@@ -2618,7 +2619,7 @@ Object.assign(ITEMS, {
 function keyId() { return (A && A.def.keyRing) || (A && A.id); }
 function cisGateOpen() { return !!S.flags.tidewell && (!!S.flags.cisOpen || tideLow()); }
 function expAward4(item) {
-  if (expAward5(item)) return;
+  if (expAward5(item) || expAward6(item)) return;
   if (item === 'ckey') S.keys.cis = (S.keys.cis || 0) + 1;
   else if (item === 'bombs5') { if (S.bag) S.bombs = Math.min(20, S.bombs + 5); else S.glim += 25; }
   else if (item === 'lens') {
@@ -2639,7 +2640,7 @@ function expObjective4() {
   return expObjective5();
 }
 function expTalk4(n) {
-  if (expTalk5(n)) return true;
+  if (expTalk6(n) || expTalk5(n)) return true;
   if (n.talk === 'tamsin' && S.flags.lens) {
     if (!S.flags.maw) say(['Is that... the Tideglass Lens? Father swore it was real.', 'Something big lives at the bottom of the Tidewell. Be careful down there, Wren.'], 'Tamsin');
     else say(['You beat the thing in the Tidewell? And you heard Sorrel? Then the Lens matters more than ever.', 'The tide\'s turn is when a moving ship slows. Watch the Lens and you will know the moment.', 'Next is the Beacon Spire. Rest first. The sea will keep.'], 'Tamsin');
@@ -2649,6 +2650,7 @@ function expTalk4(n) {
 }
 // ---------- tile rules ----------
 function expSolid4(c, tx, ty) {
+  { const r6 = expSolid6(c, tx, ty); if (r6 !== undefined) return r6; }
   if (A.def.spire) return expSolid5(c, tx, ty);
   if (c === '^' && A.id === 'highcairn') return !spireOpen();
   if (A.def.cis) {
@@ -2664,7 +2666,7 @@ function expSolid4(c, tx, ty) {
 }
 // ---------- area load ----------
 function expAfterLoad4(id) {
-  expAfterLoad5(id);
+  expAfterLoad5(id); expAfterLoad6(id);
   if (id === 'duskwater') {
     const sg = ents.find((e) => e.t === 'sign' && e.tx === 13 && e.ty === 7);
     if (sg) sg.text = !S.flags.tidewell ? ['A stone stair spirals down into a sinkhole full of dark, churning sea water.', 'Words are carved over the arch: TIDEWELL.', 'Far below, something heavy shifts with the tide.']
@@ -2791,7 +2793,7 @@ function drawCisBasins(tx0, tx1, ty0, ty1) {
 }
 // ---------- ground-level details (after the land layer) ----------
 function expGround4(tx0, tx1, ty0, ty1) {
-  expGround5(tx0, tx1, ty0, ty1);
+  expGround5(tx0, tx1, ty0, ty1); expGround6(tx0, tx1, ty0, ty1);
   if (A.id === 'duskwater') drawTidewellStair();
   if (!A.def.cis) return;
   // hidden glass pillars: only the Lens shows them
@@ -2890,6 +2892,7 @@ function drawWheel(tx, ty) {
 }
 function drawEnt4(e) {
   if (e.s5) { drawEnt5(e); return; }
+  if (e.s6) { drawEnt6(e); return; }
   if (e.t === 'maw') drawMaw(e);
   else if (e.t === 'bolt') drawBolt(e);
   else if (e.t === 'whirl') drawWhirl(e);
@@ -3018,7 +3021,7 @@ function cisEvac(o, quiet) {
   return true;
 }
 function expUpdate4(dt, busy) {
-  expUpdate5(dt, busy);
+  expUpdate5(dt, busy); sightK = clamp(sightK + (sightOn ? dt : -dt) * 3, 0, 1); ht6MsgT = Math.max(0, ht6MsgT - dt);
   cisGateT = Math.max(0, cisGateT - dt); mawMsgT = Math.max(0, mawMsgT - dt); cisSweptT = Math.max(0, cisSweptT - dt);
   lensK = clamp(lensK + (lensOn ? dt : -dt) * 3, 0, 1);
   if (A.id === 'duskwater' && !busy && !cisGateOpen() && cisGateT <= 0 && dist(hero.x, hero.y, tc(12), tc(6) + 14) < 26) {
@@ -3045,6 +3048,7 @@ function expUpdate4(dt, busy) {
 }
 function updateEnt4(e, dt, busy) {
   if (e.s5) { updateEnt5(e, dt, busy); return; }
+  if (e.s6) { updateEnt6(e, dt, busy); return; }
   if (e.t === 'maw') { if (!busy) updateMaw(e, dt); return; }
   if (busy) return;
   if (e.t === 'bolt') {
@@ -3152,6 +3156,7 @@ function mawDefeated(e) {
 }
 function expNear4(bd) {
   if (A.def.spire) return expNear5(bd);
+  if (A.def.ht6) return expNear6(bd);
   if (!A.def.cis) return null;
   let best = null, b = Math.min(bd, 40);
   const hx = Math.floor(hero.x / T), hy = Math.floor(hero.y / T);
@@ -3161,6 +3166,7 @@ function expNear4(bd) {
 }
 function expInteract4(it) {
   if (it.x5) { expInteract5(it); return; }
+  if (it.x6) { expInteract6(it); return; }
   if (it.x4 === 'wheel') { const a = Math.atan2(tc(it.ty) - hero.y, tc(it.tx) - hero.x); hero.fx = Math.cos(a); hero.fy = Math.sin(a); turnWheel(it.tx, it.ty); }
   else if (it.x4 === 'pool') sorrelPool();
 }
@@ -3255,6 +3261,7 @@ function drawLensVignette() {
 // ---------- Lens HUD readout + boss bar (screen space) ----------
 function tideTurnIn() { const p = ((S.clock || 0) % TIDE) / TIDE, n = p < 0.25 ? 0.25 - p : p < 0.75 ? 0.75 - p : 1.25 - p; return n * TIDE; }
 function drawLensHUD4() {
+  drawSightHUD6();
   if (!(scene === 'area' || scene === 'sea') || dialog || overlay || fade.phase) return;
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.textBaseline = 'middle';
   let y = safe.t + 10;
@@ -3294,7 +3301,7 @@ function toggleLens() {
 }
 // ---------- at sea: reef channels and sunken caches ----------
 function drawSeaExp4(cx, cy, vw, vh) {
-  drawSeaExp5(cx, cy, vw, vh);
+  drawSeaExp5(cx, cy, vw, vh); drawSeaExp6(cx, cy, vw, vh);
   if (lensK <= 0.01 || !farOpen()) return;
   const safeC = S.flags.keel || tideHigh(), col = safeC ? 'rgba(90,240,210,' : 'rgba(255,90,90,';
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -3310,12 +3317,12 @@ function drawSeaExp4(cx, cy, vw, vh) {
   ctx.restore();
 }
 function expSeaCands4(cand) {
-  expSeaCands5(cand);
+  expSeaCands5(cand); expSeaCands6(cand);
   if (!lensOn) return;
   for (const c of LCACHE) { if (S.flags[c.id]) continue; const d = dist(boat.x, boat.y, c.x, c.y); if (d < 70) cand({ kind: 'lcache', id: c.id, label: 'Haul up cache', d: d - 30 }); }
 }
 function expDoSea4(a) {
-  if (expDoSea5(a)) return true;
+  if (expDoSea5(a) || expDoSea6(a)) return true;
   if (a.kind !== 'lcache') return false;
   S.flags[a.id] = true; S.glim += 60; SFX.chest(); autosave('lcache', true);
   const n = LCACHE.filter((c) => S.flags[c.id]).length;
@@ -3414,7 +3421,7 @@ function expObjective5() {
   if (!S.flags.roc) return 'You have the Gust Sail. Climb to the open beacon at the top of the Spire and relight the Second Flame.';
   if (!S.flags.maw) return 'The Second Flame burns over Highcairn. The Tidewell on Duskwater Cay still waits below the tide.';
   if (!S.flags.galeRock) return 'The Second Flame burns. The Gust Sail holds course in squalls: sail into the gale ring north-west of Morrowfen and search Gale Rock.';
-  return 'Two flames burn over the sea, and the Gust Sail rides any wind. (' + fragCount() + ' of 12 fragments.) The last flame, and the way into the Hushwake, wait in the next chapter.';
+  return expObjective6();
 }
 function expTalk5(n) {
   if (n.talk === 'tamsin' && S.flags.roc) {
@@ -3796,6 +3803,7 @@ function drawLandExp5() {
 }
 // ---------- the sea: the Second Flame's beam, the gale ring, squall-proof sailing ----------
 function galeUpdate(dt) {
+  seaUpdate6(dt);
   galeWarnT = Math.max(0, galeWarnT - dt); gustSailT = Math.max(0, gustSailT - dt);
   const d = dist(boat.x, boat.y, GALE.x, GALE.y);
   if (d < GALE.r + 20) {
@@ -3838,6 +3846,536 @@ function expDoSea5(a) {
   S.flags.galeRock = true; S.glim += 120; SFX.chest(); autosave('galeRock', true);
   say(['In the still eye of the gale, a keeper\'s strongbox is wedged in the rocks.', 'Inside: 120 glimmers, and a page of a keeper\'s log:', '"The Grey Chandler asked us for our flames. We said no. Now his ship circles in the Hush, and the storm wall rises higher every year. Three flames hold it back. Keep them lit."'], '');
   return true;
+}
+
+// ===================== EXPANSION M6: STARLESS SOUND AND THE DEEP TEMPLE =====================
+// Trail stories 5 (Tovin's Salvage Race) and 6 (Vesper's marsh lights), the Starless Sound (dark northern
+// water, seen only at night until the Lantern Rig, its heart crossed only with the Wake-Sight), Hollow Temple
+// Floors 3 and 4 (lantern echoes, moonpool maze), the Lantern Rig, the Wake-Sight and the Warden Prime.
+let sightOn = false, sightK = 0, race6 = null, snd6T = 0, sndDC = null, ht6MsgT = 0, wpPoolCd = {};
+const SOUND = { x: -1100, y: 330, rx: 650, ry: 300 };
+const SND_ROCKS = [[-1350, 450, 22], [-1250, 250, 26], [-1600, 480, 20], [-1450, 160, 24], [-1150, 420, 18], [-1050, 300, 24], [-850, 250, 20], [-1250, 560, 20], [-700, 420, 20], [-800, 150, 18], [-1700, 330, 22], [-600, 380, 18]];
+const SND_SHRINE = { x: -1500, y: 330 }, SND_WRECK = { x: -1000, y: 140 }, SND_HEART = { x: -650, y: 260, r: 210 };
+const SND_WAKE = [[-1100, 640], [-1000, 520], [-900, 420], [-830, 370], [-760, 330], [-700, 290], [-650, 260]];
+const RACE_WRECK = { x: -700, y: 2900 };
+Object.assign(ITEMS, {
+  sigil: { name: 'Moon Sigil', lines: ['You got the Moon Sigil!', 'A disc of pale shell carved with a sleeping moon. It is cold, and it hums faintly when you face the Hollow Temple.', 'The sealed stair on Hollow Temple Floor 2 will answer to it.'] },
+  rig: { name: 'Lantern Rig', lines: ['You got the Lantern Rig!', 'A brass lantern on a swinging arm, made to hang from a bow. Its light reaches far ahead over the water.', 'At sea it lights the dark water at night and in the Starless Sound. On foot, it widens your light in dark rooms.'] },
+  sight: { name: 'Wake-Sight', lines: ['Pip learned the Wake-Sight!', 'Sorrel\'s song lives in Pip\'s glow now. Use it to see what the Hush hides: hidden doors on land, and the Wake lanterns at sea.'] },
+  glim100: { name: '100 Glimmers', lines: ['You found 100 glimmers!'] },
+});
+function expAward6(item) {
+  if (item === 'sigil') { S.flags.sigil = true; autosave('sigil', true); return true; }
+  if (item === 'rig') { S.flags.rig = true; S.act = Math.max(S.act || 0, 6); autosave('rig', true); return true; }
+  if (item === 'glim100') { S.glim += 100; return true; }
+  if (item === 'sight') {
+    S.flags.sight = true; S.act = Math.max(S.act || 0, 6);
+    const sl = dpadSlots(); let dir = DPAD_DIRS.find((d) => sl[d] === 'sight');
+    if (!dir) { dir = DPAD_DIRS.find((d) => sl[d] === 'pip') || 'left'; sl[dir] = 'sight'; }
+    const nm = { up: 'Up', right: 'Right', down: 'Down', left: 'Left' }[dir];
+    ITEMS.sight.lines = ['Pip learned the Wake-Sight!', 'Sorrel\'s song lives in Pip\'s glow now. Turn it on to see what the Hush hides: hidden doors on land, and the Wake lanterns at sea.', 'It is on the D-pad ' + nm + ' button. (Change it any time under Items on the map screen.)'];
+    autosave('sight', true); return true;
+  }
+  return false;
+}
+function trailDone6() { return (S.flags.salvage ? 1 : 0) + (S.flags.marsh ? 1 : 0); }
+function deepOpen() { return !!(S.flags.sigil && S.flags.maw && S.flags.roc); }
+function expObjective6() {
+  if (!S.flags.salvage) return 'Captain Tovin Hask is boasting at Gullweather Shoals. Take him up on his salvage race.';
+  if (!S.flags.sigil) return 'Tovin\'s logbook names the Starless Sound, black water north of Brinewick. It only shows at night: find the sunken shrine there.' + (S.flags.marsh ? '' : ' Vesper Sael in Morrowfen wants help too.');
+  if (!S.flags.rig) return 'The Moon Sigil opens the sealed stair on Hollow Temple Floor 2. Go down while the Moonlantern burns.';
+  if (!S.flags.wprime) return 'Go deeper: through the moonpool maze of Floor 4 to whatever guards the Moonwell.';
+  if (!S.flags.sight) return 'Listen at the moonpool by the Moonwell.';
+  if (!S.flags.marsh) return 'Help Vesper Sael gather marsh lights in Morrowfen.';
+  if (!S.flags.hushSeen) return 'With the Wake-Sight on, cross the Starless Sound and follow the Wake lanterns to its far end.';
+  return 'You have seen the Hushwake beyond the storm wall. (' + fragCount() + ' of 12 fragments.) The Third Flame, the beacon crossing and the Storm Hull wait in the next chapter.';
+}
+function expTalk6(n) {
+  if (n.talk === 'tovin2' && S.flags.wake) {
+    if (!S.flags.maw || !S.flags.roc) { say(['Hask here. Salvage season is thin, Wren. Come back when you have been out in the deep places. Then I will have a real race for you.'], 'Tovin Hask'); return true; }
+    if (!S.flags.salvage) {
+      if (scene === 'area' && A.id === 'gullshoal') say(['There you are! A fishing smack saw a wreck surface north-east of here, out past the squall.', 'First boat there gets the pick of it. Loser carries the crates. You in? Of course you are!', 'Get to your boat. I will give you a head start of... no head start. GO!'], 'Tovin Hask', () => startRace6());
+      return true;
+    }
+    say([S.flags.raceWon ? 'Still sore about that race. Next time I am bringing oars AND a sail.' : 'Ha! Faster than the Gale Roc, me. You did all right though.', 'That logbook gave me the shivers. The Starless Sound... Nobody sails it. Not even me. Well. Not yet.'], 'Tovin Hask');
+    return true;
+  }
+  if (n.talk === 'vesper' && S.flags.salvage) {
+    if (S.flags.marsh) { say(['The Hushwake. Say it softly, Wren. It is listening for its name.', 'If anyone can find that ship, it is you.'], 'Vesper Sael'); return true; }
+    const got = +S.flags.mlights || 0;
+    if (!S.flags.marshGo) { S.flags.marshGo = true; autosave('marshGo', true); say(['A Starless Sound logbook? So the old stories are true.', 'I will tell you what I know. But first, help an old hermit. The marsh lights are scattered tonight, all over Morrowfen.', 'Five of them. Walk into one and it will follow you home. Bring all five back to me.'], 'Vesper Sael', () => { spawnWisps6(); toast('Marsh lights flicker across Morrowfen. Gather five.', '#d8ffd0'); }); return true; }
+    if (got < 5) { say(['You have ' + got + ' of 5 marsh lights. They hide in the long grass and along the water.'], 'Vesper Sael'); return true; }
+    S.flags.marsh = true; S.act = Math.max(S.act || 0, 6); autosave('marsh', true); SFX.shard();
+    say(['All five! Look how they settle around my lamp... like they are glad to be home.', 'Now listen. My grandmother saw a ship once, in the fog beyond the storm. It never docked. It never even slowed.', 'It was lit by a hundred lanterns, and she swore every lantern was a light that someone had lost.', 'The old folk called it the Hushwake. Where it sails, the Hush follows.', 'If your princess is anywhere, Wren, she is aboard that ship.', 'Trail story 6 of 8 complete: The Marsh Lanterns.'], 'Vesper Sael');
+    return true;
+  }
+  return false;
+}
+// ---------- trail story 5: the salvage race ----------
+function startRace6() {
+  startFade(() => {
+    enterSea('gullshoal');
+    race6 = { st: 'count', t: 0, tv: { x: boat.x - 60, y: boat.y + 10, ang: -Math.PI / 2, wp: 0 }, end: 0 };
+    banner = { text: 'The Salvage Race!', t: 2.5 }; SFX.alert && SFX.alert();
+  });
+}
+function updateRace6(dt) {
+  const R = race6; if (!R) return;
+  if (scene !== 'sea') { race6 = null; return; }
+  R.t += dt;
+  if (R.st === 'count') { if (R.t > 2.2) { R.st = 'go'; R.t = 0; toast('Race Tovin to the wreck! It is marked on the water to the north-east.', '#ffe0c0'); } return; }
+  const tv = R.tv, WP = [[-1300, 3600], [RACE_WRECK.x, RACE_WRECK.y]];
+  if (R.st === 'go') {
+    const p = WP[Math.min(tv.wp, 1)], a = Math.atan2(p[1] - tv.y, p[0] - tv.x);
+    tv.ang += clamp(angDiff(tv.ang, a), -2.5 * dt, 2.5 * dt);
+    tv.x += Math.cos(tv.ang) * 100 * dt; tv.y += Math.sin(tv.ang) * 100 * dt;
+    if (dist(tv.x, tv.y, p[0], p[1]) < 30 && tv.wp < 1) tv.wp++;
+    if (Math.random() < dt * 10) part({ x: tv.x - Math.cos(tv.ang) * 14, y: tv.y - Math.sin(tv.ang) * 14, life: 0.8, max: 0.8, size: 3, type: 'foam' });
+    const meWin = dist(boat.x, boat.y, RACE_WRECK.x, RACE_WRECK.y) < 70, heWin = dist(tv.x, tv.y, RACE_WRECK.x, RACE_WRECK.y) < 36;
+    if (meWin || heWin) {
+      R.st = 'done'; R.t = 0; boat.route = []; boat.speed = 0;
+      S.flags.salvage = true; if (meWin) { S.flags.raceWon = true; S.glim += 60; } S.act = Math.max(S.act || 0, 6); autosave('salvage', true); SFX.chest();
+      say((meWin ? ['You reach the wreck first! Tovin\'s boat bumps in a moment later. "WHAT? Fine, fine. A deal is a deal."', 'You get first pick: 60 glimmers in a rotted strongbox.'] : ['Tovin\'s boat slides up to the wreck first. "Hask wins! As foretold!"', 'He grins and tosses you a rope anyway. "Come on. Sharing is how salvagers stay alive out here."'])
+        .concat(['Under the wreck\'s cabin floor you find a logbook, swollen with salt. Most pages are blank. The last one is not.', '"Day 40. We followed the drifting lanterns north into the Starless Sound. No stars there. No moon. Only black water and a cold shrine under the waves."', '"The lanterns went on without us, towards a ship that does not stop. I would not follow. God help the ones who did."', 'Tovin: "The Starless Sound. North of Brinewick, where the chart goes black. Only shows itself at night, they say."', 'Trail story 5 of 8 complete: The Salvage Race. The Starless Sound is now on your chart.']), 'Tovin Hask');
+    }
+  } else if (R.st === 'done' && R.t > 8) race6 = null;
+}
+// ---------- trail story 6: marsh lights ----------
+const WISPS6 = [[4, 7], [7, 13], [20, 5], [18, 16], [15, 2]];
+function spawnWisps6() {
+  if (!A || A.id !== 'morrowfen') return;
+  WISPS6.forEach((w, i) => { if (!S.flags['ml:' + i]) ents.push({ t: 'mwisp', d4: true, s6: true, i, hx: tc(w[0]), hy: tc(w[1]), x: tc(w[0]), y: tc(w[1]), ph: i * 1.7 }); });
+}
+// ---------- the Starless Sound ----------
+function sndQ(x, y) { const dx = (x - SOUND.x) / SOUND.rx, dy = (y - SOUND.y) / SOUND.ry; return dx * dx + dy * dy; }
+function soundOpen() { return !!S.flags.salvage && (!!S.flags.rig || nightK() > 0.45); }
+function sndLight(x, y) {
+  let L = clamp(1 - dist(x, y, boat.x, boat.y) / (S.flags.rig ? 120 : 80), 0, 1);
+  if (S.flags.rig) for (let i = 1; i <= 5; i++) { const px = boat.x + Math.cos(boat.ang) * i * 55, py = boat.y + Math.sin(boat.ang) * i * 55, r = 36 + i * 16; L = Math.max(L, clamp(1 - dist(x, y, px, py) / r, 0, 1) * (1 - i * 0.08)); }
+  return L;
+}
+function seaUpdate6(dt) {
+  snd6T = Math.max(0, snd6T - dt); sightK = clamp(sightK + (sightOn ? dt : -dt) * 3, 0, 1);
+  updateRace6(dt);
+  const q = sndQ(boat.x, boat.y);
+  if (q < 1.6 && !S.flags.salvage) { if (q < 1.25) { const a = Math.atan2((boat.y - SOUND.y) / SOUND.ry, (boat.x - SOUND.x) / SOUND.rx); boat.x += Math.cos(a) * 150 * dt; boat.y += Math.sin(a) * 150 * dt; boat.route = []; if (snd6T <= 0) { snd6T = 6; toast('A wall of black mist. The water under it is utterly still... and your boat turns back on its own.', '#cfd8ff'); } } return; }
+  if (q > 1.3) return;
+  if (!soundOpen()) {
+    if (q < 1.05) { const a = Math.atan2((boat.y - SOUND.y) / SOUND.ry, (boat.x - SOUND.x) / SOUND.rx); boat.x += Math.cos(a) * 160 * dt; boat.y += Math.sin(a) * 160 * dt; boat.route = []; if (snd6T <= 0) { snd6T = 6; toast('By day the Starless Sound is a wall of black mist. Come back at night... or with a light that can cut it.', '#cfd8ff'); } }
+    return;
+  }
+  if (!S.flags['seen:sound'] && q < 1) { S.flags['seen:sound'] = true; autosave('sound', true); say(['The stars go out above you, one by one, as you slip into the Starless Sound.', S.flags.rig ? 'The Lantern Rig throws a cone of warm light over the black water.' : 'Pip: "I can barely see the water... Look! A pale glow, far to the west. Like moonlight under the sea."'], ''); }
+  for (const r of SND_ROCKS) { const d = dist(boat.x, boat.y, r[0], r[1]), m = r[2] + 14; if (d < m) { const a = Math.atan2(boat.y - r[1], boat.x - r[0]); boat.x = r[0] + Math.cos(a) * m; boat.y = r[1] + Math.sin(a) * m; boat.speed *= 0.3; if (snd6T <= 0) { snd6T = 3; SFX.bump(); shake = 3; toast(sndLight(r[0], r[1]) > 0.2 ? 'Rocks!' : 'Crunch! A rock you never saw in the dark.', '#cfd8ff'); } } }
+  const dh = dist(boat.x, boat.y, SND_HEART.x, SND_HEART.y);
+  if (dh < SND_HEART.r && !S.flags.hushSeen) {
+    if (!sightOn) { const a = Math.atan2(boat.y - SND_HEART.y, boat.x - SND_HEART.x); boat.x += Math.cos(a) * 170 * dt; boat.y += Math.sin(a) * 170 * dt; boat.route = []; if (snd6T <= 0) { snd6T = 6; toast(S.flags.sight ? 'The black water turns you around. Use the Wake-Sight to find the way!' : 'The black water turns you around and around. There is no way through that you can see.', '#d8d0ff'); } }
+    else if (dh < 70 && !dialog) hushVision6();
+  }
+}
+function hushVision6() {
+  S.flags.hushSeen = true; S.act = Math.max(S.act || 0, 6); autosave('hushSeen', true); SFX.shard(); boat.speed = 0; boat.route = [];
+  say(['The Wake lanterns gather ahead of your bow into a single line of light... and then they rise.', 'Far beyond the Sound, past a wall of storm cloud that reaches the sky, a long dark barge glides through the fog.', 'A hundred lanterns hang from its rails. It does not rock. It does not slow. It simply goes on.', 'Pip: "The Hushwake. Wren, that\'s it. That\'s where she is!"', 'Then the storm wall closes, and the lanterns are gone.', 'Pip: "No sail could cross that storm. We need the last flame, and a hull that can take a beating."'], '');
+}
+function expSeaCands6(cand) {
+  if (!soundOpen()) return;
+  if (!S.flags.sigil) { const d = dist(boat.x, boat.y, SND_SHRINE.x, SND_SHRINE.y); if (d < 80) cand({ kind: 'sndShrine', label: 'Dive to the shrine', d: d - 40 }); }
+  if (!S.flags.sndWreck) { const d = dist(boat.x, boat.y, SND_WRECK.x, SND_WRECK.y); if (d < 80 && (S.flags.rig || sndLight(SND_WRECK.x, SND_WRECK.y) > 0.1)) cand({ kind: 'sndWreck', label: 'Search the wreck', d: d - 40 }); }
+}
+function expDoSea6(a) {
+  if (a.kind === 'sndShrine') {
+    say(['Wren takes a deep breath and dives. Far below, a ring of white stones glows around a sunken shrine.', 'Carved on its altar: a sleeping moon over the Hollow Temple, and a stair going down, down, into a well of light.', 'In the altar\'s hollow lies a disc of pale shell.'], '', () => award('sigil', () => toast('The Moon Sigil opens the sealed stair on Hollow Temple Floor 2.', '#e0dcff')));
+    return true;
+  }
+  if (a.kind === 'sndWreck') {
+    S.flags.sndWreck = true; S.glim += 80; SFX.chest(); autosave('sndWreck', true);
+    say(['The wreck is the logbook ship. Its lanterns are all gone, cut from their hooks.', 'In the captain\'s chest: 80 glimmers, and a map with a line drawn from this Sound to the storm wall in the far west.'], '');
+    return true;
+  }
+  return false;
+}
+
+// ---------- sea drawing ----------
+function drawSeaExp6(cx, cy, vw, vh) {
+  if (race6 && race6.st !== 'count' || (race6 && race6.st === 'count')) {
+    const R = race6;
+    if (R.st !== 'done' || R.t < 8) {
+      if (!S.flags.salvage || R.st === 'done') { const w = RACE_WRECK; shadow(ctx, w.x, w.y + 4, 30, 10, 0.4); ctx.save(); ctx.translate(w.x, w.y); ctx.rotate(0.4); ctx.fillStyle = '#4a3220'; ctx.beginPath(); ctx.ellipse(0, 0, 26, 9, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#6a4a2e'; ctx.fillRect(-18, -3, 36, 4); ctx.strokeStyle = '#3a2614'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(10, -26); ctx.stroke(); ctx.restore(); if (R.st !== 'done') { ctx.strokeStyle = 'rgba(255,210,120,' + (0.5 + 0.4 * Math.sin(time * 5)).toFixed(2) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(w.x, w.y, 40 + Math.sin(time * 4) * 6, 0, TAU); ctx.stroke(); } }
+      drawBoat(ctx, R.tv);
+      ctx.fillStyle = '#c8483a'; ctx.beginPath(); ctx.moveTo(R.tv.x, R.tv.y - 30); ctx.lineTo(R.tv.x + 12, R.tv.y - 26); ctx.lineTo(R.tv.x, R.tv.y - 22); ctx.fill();
+      ctx.font = '700 12px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillText('Tovin', R.tv.x + 1, R.tv.y + 31); ctx.fillStyle = '#ffd8c8'; ctx.fillText('Tovin', R.tv.x, R.tv.y + 30);
+    }
+  }
+  if (!inView(SOUND.x, SOUND.y, SOUND.rx + 200, cx, cy, vw, vh)) return;
+  // the black water of the Sound
+  ctx.save(); ctx.translate(SOUND.x, SOUND.y); ctx.scale(1, SOUND.ry / SOUND.rx);
+  const gr = ctx.createRadialGradient(0, 0, SOUND.rx * 0.2, 0, 0, SOUND.rx * 1.12); gr.addColorStop(0, 'rgba(2,4,12,0.9)'); gr.addColorStop(0.75, 'rgba(4,8,22,0.78)'); gr.addColorStop(1, 'rgba(6,12,30,0)');
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, SOUND.rx * 1.12, 0, TAU); ctx.fill();
+  // slow oily swells
+  ctx.strokeStyle = 'rgba(120,130,180,0.08)'; ctx.lineWidth = 3 * SOUND.rx / SOUND.ry * 0.5;
+  for (let i = 0; i < 7; i++) { const r = ((time * 14 + i * 90) % 630); ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke(); }
+  ctx.restore();
+  if (!soundOpen()) {
+    const LS = lightSpr('6,8,16');
+    for (let i = 0; i < 16; i++) { const a = i * TAU / 16 + time * 0.03, rr2 = 0.7 + 0.25 * Math.sin(i * 2.3 + time * 0.4), x = SOUND.x + Math.cos(a) * SOUND.rx * rr2, y = SOUND.y + Math.sin(a) * SOUND.ry * rr2; ctx.globalAlpha = 0.75; ctx.drawImage(LS, x - 220, y - 160, 440, 320); }
+    ctx.globalAlpha = 0.85; ctx.drawImage(LS, SOUND.x - SOUND.rx, SOUND.y - SOUND.ry * 1.2, SOUND.rx * 2, SOUND.ry * 2.4); ctx.globalAlpha = 1;
+  }
+  if (S.flags.salvage) {
+    ctx.font = 'italic 700 20px Georgia,serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(190,200,255,0.35)'; ctx.fillText('Starless Sound', SOUND.x, SOUND.y + SOUND.ry + 30);
+    if (!S.flags.sigil) glow(ctx, SND_SHRINE.x, SND_SHRINE.y, 60, 'rgba(200,210,255,0.5)', 0.5 + 0.3 * Math.sin(time * 1.5));
+  }
+}
+function drawPost6() {
+  if (scene !== 'sea') return;
+  const z = seaZoom(), k = DPR * z, cx = cam.x, cy = cam.y, vw = W / z, vh = H / z;
+  ctx.save(); ctx.setTransform(k, 0, 0, k, Math.round(-cx * k), Math.round(-cy * k));
+  const q = sndQ(boat.x, boat.y), inK = S.flags.salvage && soundOpen() ? clamp((1.25 - q) / 0.35, 0, 1) : 0;
+  const nk = nightK();
+  if (inK > 0.01) {
+    const dw = Math.ceil(W / 3), dh = Math.ceil(H / 3);
+    if (!sndDC || sndDC.width !== dw || sndDC.height !== dh) sndDC = mkCanvas(dw, dh);
+    const g = sndDC.getContext('2d'); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, dw, dh);
+    g.fillStyle = 'rgba(0,1,8,' + (0.93 * inK).toFixed(3) + ')'; g.fillRect(0, 0, dw, dh);
+    g.globalCompositeOperation = 'destination-out';
+    const hole = (x, y, r, a) => { const u = (x - cx) / vw * dw, v = (y - cy) / vh * dh, rr2 = r / vw * dw; if (u < -rr2 || v < -rr2 || u > dw + rr2 || v > dh + rr2) return; const gg = g.createRadialGradient(u, v, 0, u, v, rr2); gg.addColorStop(0, 'rgba(0,0,0,' + a + ')'); gg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gg; g.fillRect(u - rr2, v - rr2, rr2 * 2, rr2 * 2); };
+    hole(boat.x, boat.y, S.flags.rig ? 120 : 80, 1);
+    if (S.flags.rig) for (let i = 1; i <= 5; i++) hole(boat.x + Math.cos(boat.ang) * i * 55, boat.y + Math.sin(boat.ang) * i * 55, 36 + i * 16, 1 - i * 0.08);
+    if (!S.flags.sigil) hole(SND_SHRINE.x, SND_SHRINE.y, 70, 0.7);
+    if (sightK > 0) for (const p of SND_WAKE) hole(p[0], p[1], 40, 0.8 * sightK);
+    ctx.drawImage(sndDC, cx, cy, vw, vh);
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  // the Lantern Rig: a warm cone ahead of the bow at night and in the Sound
+  if (S.flags.rig && (nk > 0.25 || inK > 0.05)) {
+    const a = boat.ang, f = Math.max(nk, inK) * (0.9 + 0.1 * Math.sin(time * 9));
+    const ex = boat.x + Math.cos(a) * 300, ey = boat.y + Math.sin(a) * 300, px = -Math.sin(a), py = Math.cos(a);
+    const gr = ctx.createLinearGradient(boat.x, boat.y, ex, ey); gr.addColorStop(0, 'rgba(255,214,140,' + (0.45 * f).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,214,140,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(boat.x + px * 4, boat.y + py * 4); ctx.lineTo(ex + px * 110, ey + py * 110); ctx.lineTo(ex - px * 110, ey - py * 110); ctx.lineTo(boat.x - px * 4, boat.y - py * 4); ctx.closePath(); ctx.fill();
+    glow(ctx, boat.x + Math.cos(a) * 14, boat.y + Math.sin(a) * 14 - 8, 22, 'rgba(255,220,150,0.9)', f);
+    ctx.strokeStyle = 'rgba(255,230,180,' + (0.25 * f).toFixed(3) + ')'; ctx.lineWidth = 1.2; for (let i = 0; i < 5; i++) { const t = ((time * 0.8 + i / 5) % 1), d = 40 + t * 240, w = (1 - t) * 0.6; ctx.beginPath(); ctx.arc(boat.x + Math.cos(a) * d, boat.y + Math.sin(a) * d, 8 + t * 40, a + Math.PI / 2 - w, a + Math.PI / 2 + w); ctx.stroke(); }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  // rocks only show where light falls
+  if (inK > 0.01) for (const r of SND_ROCKS) {
+    if (!inView(r[0], r[1], 40, cx, cy, vw, vh)) continue; const L = sndLight(r[0], r[1]); if (L <= 0.02) continue;
+    ctx.globalAlpha = Math.min(1, L * 1.6); shadow(ctx, r[0], r[1] + 4, r[2] + 4, r[2] * 0.5, 0.6);
+    ctx.fillStyle = '#20222c'; ctx.beginPath(); for (let i = 0; i < 9; i++) { const a = i * TAU / 9, rr2 = r[2] * (0.75 + 0.25 * hash2(i, r[0], 3)); i ? ctx.lineTo(r[0] + Math.cos(a) * rr2, r[1] + Math.sin(a) * rr2 * 0.7 - 4) : ctx.moveTo(r[0] + Math.cos(a) * rr2, r[1] + Math.sin(a) * rr2 * 0.7 - 4); } ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#4a4c5a'; ctx.beginPath(); ctx.ellipse(r[0] - r[2] * 0.2, r[1] - r[2] * 0.35, r[2] * 0.45, r[2] * 0.22, -0.3, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(220,230,255,0.5)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(r[0], r[1] + 2, r[2] + 4 + Math.sin(time * 2 + r[0]) * 1.5, r[2] * 0.45 + 2, 0, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  if (inK > 0.01 && !S.flags.sndWreck && sndLight(SND_WRECK.x, SND_WRECK.y) > 0.05) { const w = SND_WRECK; ctx.globalAlpha = Math.min(1, sndLight(w.x, w.y) * 2); ctx.save(); ctx.translate(w.x, w.y); ctx.rotate(-0.5); ctx.fillStyle = '#2a2018'; ctx.beginPath(); ctx.ellipse(0, 0, 30, 10, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = '#3a2c1e'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-6, -30); ctx.stroke(); ctx.restore(); ctx.globalAlpha = 1; }
+  // the Wake lanterns, seen only with the Wake-Sight
+  if (sightK > 0.01 && S.flags.salvage && !S.flags.hushSeen) {
+    ctx.globalCompositeOperation = 'lighter';
+    SND_WAKE.forEach((p, i) => { const bob = Math.sin(time * 2 + i) * 3; glow(ctx, p[0], p[1] + bob - 6, 26, 'rgba(210,200,255,0.8)', sightK * (0.7 + 0.3 * Math.sin(time * 3 + i))); ctx.fillStyle = 'rgba(255,250,230,' + (0.9 * sightK).toFixed(2) + ')'; ctx.beginPath(); ctx.arc(p[0], p[1] + bob - 6, 3, 0, TAU); ctx.fill(); });
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.restore();
+}
+// ---------- the Wake-Sight ----------
+function toggleSight() {
+  if (!S.flags.sight) return;
+  sightOn = !sightOn; if (sightOn && typeof lensOn !== 'undefined' && lensOn) toggleLens();
+  SFX.shard(); toast(sightOn ? 'Wake-Sight on. Pip\'s glow shows what the Hush hides.' : 'Wake-Sight off.', '#e0dcff');
+}
+function drawSightHUD6() {
+  if (sightK <= 0.01) return;
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.7);
+  g.addColorStop(0, 'rgba(120,90,220,0)'); g.addColorStop(1, 'rgba(90,60,200,' + (0.35 * sightK).toFixed(3) + ')');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+// ---------- Hollow Temple Floors 3 and 4 ----------
+AREAS.temple2.map[1] = AREAS.temple2.map[1].slice(0, 19) + 'v' + AREAS.temple2.map[1].slice(20);
+AREAS.temple2.exits = Object.assign({}, AREAS.temple2.exits, { v: { to: 'ht3', x: 3, y: 2 } });
+AREAS.ht3 = { name: 'Hollow Temple · Floor 3', theme: 'temple', music: 'temple', timed: true, ht6: true, keyRing: 'ht', spawn: [3, 2], map: [
+  '##########################',
+  '#_____#__________________#',
+  '#_^___#__________________#',
+  '#_____#__________________#',
+  '#_____#__________________#',
+  '#oo______________________#',
+  '#oo___________________H###',
+  '#_____######X#########___#',
+  '#_____#____________####__#',
+  '#_____#____________#######',
+  '#_____#____________#######',
+  '#_____#_______v____#######',
+  '#_____#____________#######',
+  '##########################'],
+  ents: [
+    { t: 'chest', x: 10, y: 9, item: 'rig', id: 'ht3rig', big: true },
+    { t: 'chest', x: 24, y: 8, item: 'glim100', id: 'ht3h' },
+    { t: 'shard', x: 3, y: 11, id: 'h3s1' }, { t: 'shard', x: 24, y: 1, id: 'h3s2' },
+    { t: 'sign', x: 8, y: 4, text: ['Words carved around a stone bell:', '"The temple sings once. Light its lamps as it sang, and the deep way opens."'] },
+    { t: 'guard', path: [[8, 5], [20, 5]], speed: 34 },
+    { t: 'guard', path: [[1, 9], [5, 9]], speed: 26 },
+  ], exits: { '^': { to: 'temple2', x: 19, y: 2 }, v: { to: 'ht4', x: 2, y: 1 } } };
+AREAS.ht4 = { name: 'Hollow Temple · Floor 4', theme: 'temple', music: 'temple', timed: true, ht6: true, keyRing: 'ht', spawn: [2, 1], map: [
+  '########################',
+  '#^______#_____oo_______#',
+  '#_______#_____oo_______#',
+  '#__###__#__######__##__#',
+  '#__#oo__#__#____#__##__#',
+  '#__#oo_____#____#______#',
+  '#__####____#____#####__#',
+  '#__________##H###______#',
+  '######__#______#___oo__#',
+  '#____#__#______#___oo__#',
+  '#_oo_#__###__###__######',
+  '#_oo___________________#',
+  '#____#__#####___####_v_#',
+  '########################'],
+  ents: [
+    { t: 'chest', x: 13, y: 5, item: 'heart', id: 'ht4h' },
+    { t: 'shard', x: 3, y: 9, id: 'h4s1' }, { t: 'shard', x: 20, y: 1, id: 'h4s2' },
+    { t: 'guard', path: [[1, 7], [10, 7]], speed: 34 },
+    { t: 'guard', path: [[17, 5], [22, 5], [22, 2], [17, 2]], speed: 36 },
+    { t: 'guard', path: [[6, 11], [20, 11]], speed: 38 },
+    { t: 'guard', path: [[9, 8], [14, 8]], speed: 26 },
+  ], exits: { '^': { to: 'ht3', x: 14, y: 12 }, v: { to: 'ht5', x: 10, y: 11 } } };
+AREAS.ht5 = { name: 'The Moonwell', theme: 'temple', music: 'temple', ht6: true, keyRing: 'ht', spawn: [10, 11], map: [
+  '####################',
+  '#__________________#',
+  '#__________________#',
+  '#__oo__________oo__#',
+  '#__oo__________oo__#',
+  '#__________________#',
+  '#__________________#',
+  '#__________________#',
+  '#__________________#',
+  '#__oo__________oo__#',
+  '#__oo__________oo__#',
+  '#__________________#',
+  '#_________^________#',
+  '####################'],
+  ents: [], exits: { '^': { to: 'ht4', x: 20, y: 11 } } };
+const ECHO_SEQ = [2, 0, 3, 1], ECHO_NOTES = [392, 466, 523, 622], BRZ6 = [[9, 2], [13, 2], [17, 2], [21, 2]];
+function expAfterLoad6(id) {
+  if (id === 'morrowfen' && S.flags.marshGo && !S.flags.marsh) spawnWisps6();
+  if (!A.def.ht6) { if (A.def.timed === undefined) sightOn = sightOn && true; return; }
+  if (id === 'ht3' || id === 'ht4') { if (!S.flags['deep:' + id]) { S.flags['deep:' + id] = true; } lantern = Math.max(lantern, S.lanternMax); }
+  if (id === 'ht3') {
+    const solved = !!S.flags['ht3:gate'];
+    BRZ6.forEach((b, i) => { ents.push({ t: 'brz', d4: true, s6: true, i, tx: b[0], ty: b[1], x: tc(b[0]), y: tc(b[1]) + 10, lit: solved, flash: 0 }); A.occ[b[1] * A.w + b[0]] = 2; });
+    ents.push({ t: 'echo', d4: true, s6: true, tx: 15, ty: 4, x: tc(15), y: tc(4) + 10, ring: 0 }); A.occ[4 * A.w + 15] = 2;
+    A.echo = { play: -1, t: 0, input: [] };
+    if (!S.flags.ht3seen) { S.flags.ht3seen = true; autosave('ht3', true); say(['The stair opens into a hall that hums like the inside of a bell. Deep moonlight soaks into your Moonlantern.', 'Pip: "Four lamps, and a stone bell. I bet the bell tells us the order!"'], ''); }
+  }
+  if (id === 'ht5') {
+    if (!S.flags.wprime) ents.push({ t: 'wprime', d4: true, s6: true, x: tc(10), y: tc(3), st: 'sleep', tm: 0, ph: 1, hp: 3, hurt: 0, litT: 0, songT: 0, face: 1 });
+    else if (!S.flags.sight) ents.push({ t: 'spool', d4: true, s6: true, x: tc(10), y: tc(6.5) });
+    else ents.push({ t: 'tportal', d4: true, s6: true, x: tc(10.5), y: tc(9) });
+    wpPoolCd = {};
+  }
+}
+function expSolid6(c, tx, ty) { if (c === 'H') return !sightOn; if (c === 'v' && A.id === 'temple2') return !deepOpen(); return undefined; }
+function expNear6(bd) {
+  let best = null, b = Math.min(bd, 42);
+  for (const e of ents) {
+    if (e.t !== 'brz' && e.t !== 'echo' && e.t !== 'spool') continue;
+    const d = dist(hero.x, hero.y, e.x, e.y); if (d < (e.t === 'spool' ? 50 : b) && d < b + 10) { b = d; best = { x4: 'x6', x6: e.t, e, label: e.t === 'brz' ? 'Light' : e.t === 'echo' ? 'Ring Bell' : 'Listen' }; }
+  }
+  return best;
+}
+function expInteract6(it) {
+  const e = it.e;
+  if (it.x6 === 'echo') { if (A.echo.play >= 0) return; A.echo = { play: 0, t: -0.3, input: [] }; for (const b of ents) if (b.t === 'brz' && !S.flags['ht3:gate']) b.lit = false; e.ring = 1; tone(196, 1.2, 'sine', 0.1); toast('The stone bell hums... listen to the lamps.', '#e0dcff'); }
+  else if (it.x6 === 'brz') {
+    if (S.flags['ht3:gate']) { toast('The lamps burn steady. The deep way is open.', '#e0dcff'); return; }
+    if (A.echo.play >= 0 || e.lit) return;
+    e.lit = true; e.flash = 0.6; tone(ECHO_NOTES[e.i], 0.6, 'triangle', 0.12); burst(e.x, e.y - 26, 10, '#c8b8ff', 80, 'spark');
+    if (ECHO_SEQ[A.echo.input.length] === e.i) {
+      A.echo.input.push(e.i);
+      if (A.echo.input.length === 4) { S.flags['ht3:gate'] = true; SFX.door(); shake = 5; toast('The four lamps sing together. A gate grinds open below!', '#e8e0ff'); autosave('echo', true); }
+    } else {
+      A.echo.input = []; lantern = Math.max(1, lantern - 10); SFX.error(); shake = 3;
+      setTimeout(() => { for (const b of ents) if (b.t === 'brz') b.lit = false; }, 400);
+      toast('Wrong note! The flames gutter out and the Moonlantern dims (-10s). Ring the bell to hear the tune again.', '#ffd0d0');
+    }
+  } else if (it.x6 === 'spool') sorrelTwist6();
+}
+function sorrelTwist6() {
+  SFX.shard();
+  say(['The moonpool brightens until the whole Moonwell is silver. A voice rises from the water, clearer than ever before.',
+    'Sorrel: "Wren. You came all the way down to the Moonwell. Then you should know the truth."',
+    'Sorrel: "The Dawn Pearl never made its own light. It carried light up from here, from the Moonwell, the heart of the Lantern Sea."',
+    'Sorrel: "My family were its tide-singers. We sang the moonlight up through the water. That is why the Grey Chandler took me."',
+    'Sorrel: "He wants my voice. With it, his Hushwake could burn its hundred lanterns forever, and the Hush would never lift."',
+    'Sorrel: "I can\'t sing my way free from here. But I can teach Pip a little of the song. Pip, little light... listen."',
+    'Pip glows brighter and brighter, humming a tune you have never heard... and somehow know.',
+    'Sorrel: "That is the Wake-Sight. It sees what the Hush hides. Follow the lanterns through the Starless Sound, and you will see where I am."'], 'Sorrel', () => {
+    award('sight', () => { ents.push({ t: 'tportal', d4: true, s6: true, x: tc(10.5), y: tc(9) }); toast('A way out has opened.', '#e0dcff'); });
+  });
+}
+function expLantern6() {
+  if (!A || A.id !== 'ht5' || scene !== 'area') return false;
+  const w = ents.find((e) => e.t === 'wprime');
+  if (!w || w.ph !== 3 || w.st === 'die') return false;
+  if (w.songT > 0) return true;
+  w.songT = 5; w.hitsWin = 0; SFX.shard(); flash = 0.2;
+  toast('Sorrel\'s song rings out of the Moonlantern! The Warden Prime blazes with moonlight. Strike!', '#f0ecff');
+  for (let i = 0; i < 20; i++) part({ x: hero.x + rnd(-20, 20), y: hero.y - 20, z: 10, vz: rnd(20, 60), vx: rnd(-40, 40), life: 1.2, max: 1.2, size: 2, col: '#e8e0ff', type: 'mote' });
+  return true;
+}
+
+// ---------- entities ----------
+function wpPoolKey(x, y) { const tx = Math.floor(x / T), ty = Math.floor(y / T); return (tx < 10 ? 'w' : 'e') + (ty < 7 ? 'n' : 's'); }
+function wpMove(e, sp, dt) {
+  const a = Math.atan2(hero.y - e.y, hero.x - e.x), nx = e.x + Math.cos(a) * sp * dt, ny = e.y + Math.sin(a) * sp * dt;
+  const ok = (x, y) => tileAt(Math.floor(x / T), Math.floor(y / T)) !== '#';
+  if (ok(nx, e.y)) e.x = nx; if (ok(e.x, ny)) e.y = ny; e.face = Math.cos(a) >= 0 ? 1 : -1; e.walk = (e.walk || 0) + dt * sp * 0.08;
+}
+function ensureLanternSlot6() {
+  const sl = dpadSlots(); if (DPAD_DIRS.some((d) => sl[d] === 'lantern')) return;
+  const dir = DPAD_DIRS.find((d) => sl[d] === 'lens') || DPAD_DIRS.find((d) => sl[d] === 'pip') || 'down';
+  sl[dir] = 'lantern'; autosave('dpad', true);
+  toast('Pip tucks the Moonlantern into your D-pad ' + { up: 'Up', right: 'Right', down: 'Down', left: 'Left' }[dir] + ' slot.', '#e0dcff');
+}
+function updateWarden6(e, dt) {
+  e.tm += dt; e.hurt = Math.max(0, e.hurt - dt); e.songT = Math.max(0, (e.songT || 0) - dt);
+  for (const k in wpPoolCd) wpPoolCd[k] = Math.max(0, wpPoolCd[k] - dt);
+  if (e.st === 'sleep') { if (hero.y < tc(9.5)) { e.st = 'chase'; e.tm = 0; banner = { text: 'The Warden Prime', t: 3.5 }; SFX.boom(); shake = 6; mood = 'boss'; ht6MsgT = 0; wpSay('No blade can touch it in the dark. Lure it into the moonlight of a moonpool!'); } return; }
+  if (e.st === 'gone') return;
+  if (e.st === 'die') { if (e.tm > 2.2) { e.dead = true; wardenDefeated6(); } return; }
+  if (e.st === 'lit') { e.litT -= dt; if (e.litT <= 0) { e.st = 'chase'; wpPoolCd[e.pool] = 6; } return; }
+  const sp = e.t === 'wshade' ? 62 : e.ph === 3 ? (e.songT > 0 ? 28 : 56) : 50;
+  wpMove(e, sp, dt);
+  if (e.ph !== 3 && tileAt(Math.floor(e.x / T), Math.floor(e.y / T)) === 'o') { const k = wpPoolKey(e.x, e.y); if (!wpPoolCd[k]) { e.st = 'lit'; e.litT = 3.2; e.pool = k; e.hitsWin = 0; SFX.chime(); burst(e.x, e.y - 30, 20, '#eef', 120, 'spark'); wpSay(e.t === 'wshade' ? 'The shadow freezes in the moonlight. Strike it!' : 'Moonlight pins the Warden Prime! Strike now!'); } }
+  if (dist(e.x, e.y, hero.x, hero.y) < (e.t === 'wshade' ? 18 : 24)) hurtHero(1, e.x, e.y);
+}
+function wpSay(t) { if (ht6MsgT <= 0) { ht6MsgT = 3.5; toast(t, '#e8e4ff'); } }
+function wpHit(e, dmg, x, y, rad, ang, half) {
+  if (!inArc(x, y, e.x, e.y - 18, rad + 26, ang, half)) return;
+  if (e.st === 'sleep' || e.st === 'die' || e.st === 'gone') return;
+  const vul = e.st === 'lit' || (e.ph === 3 && e.songT > 0);
+  if (!vul) { if (e.hurt <= 0) { e.hurt = 0.25; SFX.clink(); burst(e.x, e.y - 30, 6, '#bbb', 70, 'spark'); wpSay(e.ph === 3 ? 'It is lost in the dark. Use the Moonlantern: Sorrel\'s song can light it!' : 'Your blade rings off it. Only moonlight makes it vulnerable!'); } return; }
+  if (e.hurt > 0) return;
+  if ((e.hitsWin || 0) >= 2) { if (e.hurt <= 0) { e.hurt = 0.2; SFX.clink(); wpSay(e.ph === 3 ? 'The light is fading from it! Wait for the song to end, then sing again.' : 'It shrugs off the blow. Lure it into the moonlight again!'); } return; }
+  e.hitsWin = (e.hitsWin || 0) + 1;
+  e.hp--; e.hurt = 0.35; SFX.hit(); shake = 4; burst(e.x, e.y - 24, 16, '#e8e0ff', 130, 'spark');
+  if (e.hp > 0) return;
+  if (e.t === 'wshade') {
+    e.dead = true; burst(e.x, e.y - 20, 30, '#8070c0', 140);
+    if (!ents.some((q) => q.t === 'wshade' && !q.dead)) { const w = ents.find((q) => q.t === 'wprime'); if (w) { w.st = 'chase'; w.ph = 3; w.hp = 3; w.x = tc(10); w.y = tc(4); w.tm = 0; ht6MsgT = 0; wpSay('The shadows merge... and the Warden Prime goes dark! Use the Moonlantern, and Sorrel\'s song will light it.'); ensureLanternSlot6(); } }
+    return;
+  }
+  if (e.ph === 1) {
+    e.st = 'gone'; e.ph = 2; SFX.boom(); shake = 8;
+    for (const s of [-1, 1]) ents.push({ t: 'wshade', d4: true, s6: true, x: e.x + s * 40, y: e.y, st: 'chase', tm: 0, ph: 2, hp: 2, hurt: 0, litT: 0, face: s });
+    wpPoolCd = {}; ht6MsgT = 0; wpSay('The Warden Prime splits into two shadows! Lure each one into the moonlight.');
+  } else { e.st = 'die'; e.tm = 0; SFX.boom(); shake = 10; banner = { text: 'The Warden Prime falls', t: 3 }; }
+}
+function wardenDefeated6() {
+  S.flags.wprime = true; S.act = Math.max(S.act || 0, 6); mood = 'temple'; SFX.win();
+  burst(tc(10), tc(5), 50, '#e8e0ff', 200, 'spark');
+  award('heart', () => { ents.push({ t: 'spool', d4: true, s6: true, x: tc(10), y: tc(6.5) }); autosave('wprime', true); toast('Moonlight wells up in the floor. Listen to the moonpool.', '#e0dcff'); });
+}
+function updateEnt6(e, dt, busy) {
+  if (e.t === 'wprime' || e.t === 'wshade') { if (!busy) updateWarden6(e, dt); return; }
+  if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
+  if (e.ring > 0) e.ring = Math.max(0, e.ring - dt);
+  if (busy) return;
+  if (e.t === 'echo' && A.echo && A.echo.play >= 0) {
+    A.echo.t += dt;
+    if (A.echo.t >= 0.75) { A.echo.t = 0; const k = A.echo.play; if (k >= ECHO_SEQ.length) { A.echo.play = -1; toast('Now light the lamps in the same order.', '#e0dcff'); } else { const b = ents.find((q) => q.t === 'brz' && q.i === ECHO_SEQ[k]); if (b) { b.flash = 0.6; tone(ECHO_NOTES[b.i], 0.55, 'sine', 0.13); } A.echo.play++; } }
+  } else if (e.t === 'mwisp') {
+    e.ph += dt; e.x = e.hx + Math.sin(e.ph * 0.9) * 14; e.y = e.hy + Math.cos(e.ph * 1.3) * 9;
+    if (dist(e.x, e.y, hero.x, hero.y) < 22) { e.dead = true; S.flags['ml:' + e.i] = true; const n = (+S.flags.mlights || 0) + 1; S.flags.mlights = n; SFX.chime(); burst(e.x, e.y - 14, 14, '#c8ffb0', 90, 'spark'); toast('Marsh light ' + n + ' of 5' + (n >= 5 ? '. Take them back to Vesper!' : ''), '#d8ffd0'); autosave('mlight', true); }
+  } else if (e.t === 'tportal') { if (dist(hero.x, hero.y, e.x, e.y) < 22) startFade(() => enterSea('temple')); }
+  else if (e.t === 'spool' && Math.random() < dt * 6) part({ x: e.x + rnd(-24, 24), y: e.y + rnd(-10, 10), z: 0, vz: rnd(15, 35), life: 1.4, max: 1.4, size: 1.6, col: '#e8e4ff', type: 'mote' });
+}
+function drawWarden6(e) {
+  const shade = e.t === 'wshade', sc = shade ? 0.8 : 1.15, lit = e.st === 'lit', song = e.songT > 0, dark = e.ph === 3 && !song && !shade;
+  if (e.st === 'gone') return;
+  const x = e.x, y = e.y, bob = Math.sin((e.walk || 0)) * 1.5;
+  let a = 1; if (shade) a = lit ? 0.9 : 0.6; if (dark) a = 0.1; if (e.st === 'die') a = clamp(1 - e.tm / 2.2, 0, 1);
+  ctx.save(); ctx.globalAlpha = a;
+  shadow(ctx, x, y, 20 * sc, 7 * sc, 0.6);
+  ctx.translate(x, y + bob); ctx.scale(e.face * sc, sc);
+  if (e.hurt > 0 && Math.floor(time * 20) % 2) ctx.globalAlpha = a * 0.5;
+  const body = shade ? '#2a2048' : '#3a3e52', rim = shade ? '#6a5aa8' : '#8a90a8';
+  // cloak
+  const cg = ctx.createLinearGradient(-16, -50, 16, 0); cg.addColorStop(0, shade ? '#3a2e66' : '#4a4e66'); cg.addColorStop(1, shade ? '#120c26' : '#1c1e2c');
+  ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(-14, -44); ctx.quadraticCurveTo(-20, -16, -16, 0); ctx.lineTo(16, 0); ctx.quadraticCurveTo(20, -16, 14, -44); ctx.closePath(); ctx.fill();
+  // armor plates
+  ctx.fillStyle = body; ctx.fillRect(-11, -46, 22, 20); ctx.fillStyle = rim; ctx.fillRect(-11, -46, 22, 3); ctx.fillRect(-2, -43, 4, 16);
+  ctx.fillStyle = shade ? '#1a1430' : '#2a2c3a'; for (let i = 0; i < 3; i++) ctx.fillRect(-13, -22 + i * 6, 26, 3);
+  // helm with lantern eye
+  ctx.fillStyle = body; ctx.beginPath(); ctx.arc(0, -54, 11, Math.PI, 0); ctx.lineTo(11, -46); ctx.lineTo(-11, -46); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = rim; ctx.beginPath(); ctx.moveTo(-3, -66); ctx.lineTo(0, -74); ctx.lineTo(3, -66); ctx.fill();
+  const eye = lit || song ? '#ffffff' : shade ? '#b090ff' : '#9a7cff';
+  ctx.fillStyle = '#0a0812'; ctx.fillRect(-8, -56, 16, 5); ctx.fillStyle = eye; ctx.fillRect(-6, -55, 4, 3); ctx.fillRect(2, -55, 4, 3);
+  // staff-lantern
+  ctx.strokeStyle = '#5a4a30'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(16, -4); ctx.lineTo(18, -60); ctx.stroke();
+  ctx.fillStyle = '#2a2430'; ctx.fillRect(13, -70, 10, 12);
+  ctx.restore();
+  glow(ctx, x + 18 * e.face * sc, y - 64 * sc, 18, lit || song ? 'rgba(240,240,255,0.9)' : 'rgba(150,120,255,0.6)', dark ? 0.25 : 0.8);
+  glow(ctx, x, y - 56 * sc, 14, 'rgba(170,140,255,0.7)', dark ? 0.5 : 0.6);
+  if (lit || song) { glow(ctx, x, y - 30, 46, 'rgba(230,235,255,0.6)', 0.6 + 0.3 * Math.sin(time * 10)); ctx.strokeStyle = 'rgba(240,245,255,0.8)'; ctx.lineWidth = 1.5; for (let i = 0; i < 4; i++) { const yy = y - 10 - i * 14 * sc; ctx.beginPath(); ctx.moveTo(x - 8, yy); ctx.lineTo(x - 2, yy - 6); ctx.lineTo(x + 4, yy - 2); ctx.stroke(); } }
+  if (e.st === 'lit') { ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(x - 16, y - 82 * sc, 32 * clamp(e.litT / 3.2, 0, 1), 3); }
+}
+function drawEnt6(e) {
+  if (e.t === 'wprime' || e.t === 'wshade') drawWarden6(e);
+  else if (e.t === 'brz') {
+    const x = e.x, y = e.y, on = e.lit || e.flash > 0; shadow(ctx, x, y, 13, 5, 0.6);
+    ctx.fillStyle = '#3a3648'; ctx.fillRect(x - 6, y - 18, 12, 18); ctx.fillStyle = '#56526a'; ctx.fillRect(x - 6, y - 18, 12, 2);
+    const g = ctx.createLinearGradient(x - 14, 0, x + 14, 0); g.addColorStop(0, '#4a4060'); g.addColorStop(0.5, '#8a80a8'); g.addColorStop(1, '#3a3050'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y - 20, 14, 6, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#16121e'; ctx.beginPath(); ctx.ellipse(x, y - 21, 10, 3.5, 0, 0, TAU); ctx.fill();
+    for (let k = 0; k <= e.i; k++) { ctx.fillStyle = '#c8b8ff'; ctx.fillRect(x - 5 + k * 3.2, y - 10, 2, 2); }
+    if (on) { const f = e.flash > 0 && !e.lit ? e.flash / 0.6 : 1; glow(ctx, x, y - 30, 30, 'rgba(180,160,255,0.85)', f); for (let k = 0; k < 3; k++) { const h = 12 + Math.sin(time * 9 + k * 2) * 4; ctx.fillStyle = k % 2 ? 'rgba(200,180,255,' + f + ')' : 'rgba(250,245,255,' + f + ')'; ctx.beginPath(); ctx.moveTo(x - 6 + k * 4, y - 21); ctx.quadraticCurveTo(x - 5 + k * 4, y - 21 - h * 0.6, x - 3 + k * 4 + Math.sin(time * 7 + k) * 2, y - 21 - h); ctx.quadraticCurveTo(x - 1 + k * 4, y - 21 - h * 0.4, x + k * 4, y - 21); ctx.fill(); } }
+  } else if (e.t === 'echo') {
+    const x = e.x, y = e.y, sw = e.ring > 0 ? Math.sin(time * 30) * e.ring * 3 : 0; shadow(ctx, x, y, 16, 6, 0.6);
+    ctx.fillStyle = '#4a4458'; ctx.fillRect(x - 12, y - 6, 24, 6);
+    ctx.save(); ctx.translate(x + sw, y - 6); const g = ctx.createLinearGradient(-12, 0, 12, 0); g.addColorStop(0, '#5a5470'); g.addColorStop(0.45, '#a8a0c8'); g.addColorStop(1, '#4a4460'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-6, -30); ctx.quadraticCurveTo(-8, -10, -13, 0); ctx.lineTo(13, 0); ctx.quadraticCurveTo(8, -10, 6, -30); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#d8d0f0'; ctx.fillRect(-1.5, -26, 3, 18); ctx.restore();
+    if (e.ring > 0 || (A.echo && A.echo.play >= 0)) { ctx.strokeStyle = 'rgba(200,190,255,0.5)'; ctx.lineWidth = 1.5; for (let k = 0; k < 3; k++) { const p = (time * 1.2 + k / 3) % 1; ctx.beginPath(); ctx.ellipse(x, y - 14, 10 + p * 40, (10 + p * 40) * 0.5, 0, 0, TAU); ctx.stroke(); } }
+  } else if (e.t === 'mwisp') {
+    const y2 = e.y - 16 + Math.sin(e.ph * 3) * 3; shadow(ctx, e.x, e.y, 6, 2.5, 0.3);
+    glow(ctx, e.x, y2, 24, 'rgba(170,255,140,0.75)', 0.7 + 0.3 * Math.sin(e.ph * 5)); ctx.fillStyle = '#f0ffe0'; ctx.beginPath(); ctx.arc(e.x, y2, 3.2, 0, TAU); ctx.fill();
+    if (Math.random() < 0.2) part({ x: e.x + rnd(-6, 6), y: e.y, z: 16, vz: rnd(5, 15), life: 0.8, max: 0.8, size: 1.2, col: '#c8ffb0', type: 'mote' });
+  } else if (e.t === 'spool') {
+    ctx.save(); ctx.translate(e.x, e.y); ctx.scale(1, 0.5); const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 44); g.addColorStop(0, 'rgba(250,250,255,0.95)'); g.addColorStop(0.6, 'rgba(170,160,255,0.6)'); g.addColorStop(1, 'rgba(120,100,220,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 44, 0, TAU); ctx.fill(); ctx.restore();
+    glow(ctx, e.x, e.y, 60, 'rgba(200,190,255,0.5)', 0.7 + 0.3 * Math.sin(time * 2));
+  } else if (e.t === 'tportal') drawPortal(e);
+}
+function expGround6(tx0, tx1, ty0, ty1) {
+  if (!A) return;
+  if (A.id === 'temple2') { const x = tc(19), y = tc(1); if (!deepOpen()) { ctx.fillStyle = '#2a2638'; ctx.fillRect(x - 15, y - 15, 30, 30); ctx.strokeStyle = 'rgba(190,180,255,0.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 9, 0.6, TAU - 0.6); ctx.stroke(); glow(ctx, x, y, 18, 'rgba(160,140,255,0.3)', 0.6 + 0.3 * Math.sin(time * 2)); } else glow(ctx, x, y, 24, 'rgba(200,190,255,0.4)', 0.7); }
+  if (A.id === 'ht5') { ctx.save(); ctx.translate(tc(9.5), tc(6.5)); ctx.scale(1, 0.55); ctx.strokeStyle = 'rgba(170,160,255,0.22)'; ctx.lineWidth = 2; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(0, 0, 60 + i * 26, time * 0.1 * (i % 2 ? 1 : -1), time * 0.1 * (i % 2 ? 1 : -1) + TAU - 0.4); ctx.stroke(); } ctx.restore(); }
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    if (A.tiles[ty][tx] !== 'H') continue;
+    const x = tx * T, y = ty * T;
+    if (sightK > 0.01) { ctx.save(); ctx.globalAlpha = sightK; ctx.fillStyle = '#0c0818'; ctx.fillRect(x + 3, y + 2, T - 6, T - 2); ctx.strokeStyle = 'rgba(200,180,255,' + (0.6 + 0.3 * Math.sin(time * 4)).toFixed(2) + ')'; ctx.lineWidth = 2; ctx.strokeRect(x + 3, y + 2, T - 6, T - 2); ctx.restore(); glow(ctx, x + T / 2, y + T / 2, 26, 'rgba(170,140,255,0.5)', sightK); }
+  }
+}
+function drawIcon6(it, x, y, r) {
+  if (it === 'sight') {
+    glow(ctx, x, y, r * 1.7, 'rgba(180,150,255,0.6)');
+    ctx.fillStyle = '#2a1e4a'; ctx.beginPath(); ctx.ellipse(x, y, r * 0.95, r * 0.55, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#d8ccff'; ctx.lineWidth = Math.max(1.2, r * 0.14); ctx.stroke();
+    const g = ctx.createRadialGradient(x - r * 0.1, y - r * 0.1, 1, x, y, r * 0.45); g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#b8a0ff'); g.addColorStop(1, '#5a3ab0'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 0.42, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#120a24'; ctx.beginPath(); ctx.arc(x, y, r * 0.16, 0, TAU); ctx.fill();
+  } else if (it === 'rig') {
+    glow(ctx, x, y, r * 1.6, 'rgba(255,210,130,0.6)');
+    ctx.strokeStyle = '#6a4a20'; ctx.lineWidth = Math.max(2, r * 0.18); ctx.beginPath(); ctx.moveTo(x - r * 0.8, y + r * 0.8); ctx.lineTo(x - r * 0.8, y - r * 0.7); ctx.lineTo(x + r * 0.1, y - r * 0.7); ctx.stroke();
+    ctx.fillStyle = '#c8962e'; rr(x - r * 0.15, y - r * 0.5, r * 0.6, r * 0.9, r * 0.12); ctx.fill(); ctx.fillStyle = '#fff2c0'; ctx.fillRect(x - r * 0.02, y - r * 0.32, r * 0.34, r * 0.55);
+  } else {
+    glow(ctx, x, y, r * 1.5, 'rgba(220,220,255,0.6)');
+    ctx.fillStyle = '#e8e4f4'; ctx.beginPath(); ctx.arc(x, y, r * 0.8, 0, TAU); ctx.fill(); ctx.fillStyle = '#9a92c0'; ctx.beginPath(); ctx.arc(x + r * 0.2, y - r * 0.1, r * 0.5, 0, TAU); ctx.fill(); ctx.fillStyle = '#e8e4f4'; ctx.beginPath(); ctx.arc(x + r * 0.38, y - r * 0.2, r * 0.42, 0, TAU); ctx.fill();
+  }
+}
+
+function ht6Holes(hole) {
+  for (const e of ents) {
+    if (e.t === 'brz') hole(e.x, e.y - 26, e.lit || e.flash > 0 ? 80 : 30, 0.8);
+    else if (e.t === 'echo') hole(e.x, e.y - 14, 46, 0.6);
+    else if (e.t === 'wprime' && e.st !== 'gone') hole(e.x, e.y - 30, e.st === 'lit' || e.songT > 0 ? 130 : e.ph === 3 ? 24 : 70, 0.85);
+    else if (e.t === 'wshade') hole(e.x, e.y - 24, e.st === 'lit' ? 100 : 50, 0.7);
+    else if (e.t === 'spool') hole(e.x, e.y, 120);
+    else if (e.t === 'tportal') hole(e.x, e.y, 70);
+  }
+  if (sightK > 0) for (let ty = 0; ty < A.h; ty++) for (let tx = 0; tx < A.w; tx++) if (A.tiles[ty][tx] === 'H') hole(tc(tx), tc(ty), 50, 0.7 * sightK);
 }
 
 // ===================== UPDATE: AREA =====================
@@ -4113,6 +4651,7 @@ function groundClass(Ar, tx, ty) {
   if (c === '~') return 'water';
   if (Ar.def.cis && CIS_W.indexOf(c) >= 0) return 'water';
   if (Ar.def.spire && c === 'O') return 'water';
+  if (c === 'H') return 'wall';
   if (c === '=') return 'plank';
   if (isWall(c)) return 'wall';
   if (dungeon) return 'floor';
@@ -4473,12 +5012,12 @@ function renderDark(th) {
   g.fillStyle = A.def.cis ? 'rgba(2,10,20,0.68)' : A.def.spire ? 'rgba(8,10,24,0.6)' : th === 'cave' ? 'rgba(2,10,12,0.72)' : 'rgba(4,3,14,0.84)'; g.fillRect(0, 0, dw, dh);
   g.globalCompositeOperation = 'destination-out';
   const hole = (x, y, r, a) => { const sx = (x - cam.x) * zoom / 2, sy = (y - cam.y) * zoom / 2, sr = r * zoom / 2; if (sx < -sr || sy < -sr || sx > dw + sr || sy > dh + sr) return; g.globalAlpha = a === undefined ? 1 : a; g.drawImage(TEX.glow, sx - sr, sy - sr, sr * 2, sr * 2); };
-  const lr = A.def.timed ? 70 + 100 * clamp(lantern / S.lanternMax, 0, 1) : 120;
+  const lr = (A.def.timed ? 70 + 100 * clamp(lantern / S.lanternMax, 0, 1) : 120) * (S.flags.rig ? 1.3 : 1);
   hole(hero.x, hero.y - 10, lr); hole(hero.x, hero.y - 10, lr * 0.6);
   for (const t of A.torches) { const f = 1 + Math.sin(time * 9 + t[0]) * 0.05 + Math.random() * 0.04; hole(t[0], t[1] + 14, 100 * f); }
   for (let ty = 0; ty < A.h; ty++) for (let tx = 0; tx < A.w; tx++) { const c = A.tiles[ty][tx]; if (c === 'o') hole(tc(tx), tc(ty), 46, 0.8); else if (c === 'S') hole(tc(tx), tc(ty), 50, 0.8); else if (c === 'E' || c === 'v' || c === '^') hole(tc(tx), tc(ty), 40, 0.6); else if (c === '~' && th === 'cave' && (tx + ty) % 3 === 0) hole(tc(tx), tc(ty), 30, 0.5); }
   for (const e of ents) { if (e.t === 'shard') hole(e.x, e.y - 14, 50); else if (e.t === 'guard') hole(e.x, e.y - 30, 60, 0.9); else if (e.t === 'portal') hole(e.x, e.y, 70); else if (e.t === 'chest' && e.reveal) hole(e.x, e.y - 20, 70); else if (e.t === 'boss' && e.state !== 'sleep') hole(e.x, e.y - 10, 80, 0.7); else if (e.t === 'enemy' && e.kind === 'bat') hole(e.x, e.y - 18, 20, 0.5); }
-  if (A.def.cis) cisHoles(hole); else if (A.def.spire) spireHoles(hole);
+  if (A.def.cis) cisHoles(hole); else if (A.def.spire) spireHoles(hole); else if (A.def.ht6) ht6Holes(hole);
   hole(pip.x, pip.y - 26, 46, 0.8);
   if (disc) hole(disc.x, disc.y, 40); for (const b of bombs) hole(b.x, b.y - 10, 34);
   for (const p of parts) if (p.type === 'fire') hole(p.x, p.y - p.z, 30, 0.3);
@@ -4628,6 +5167,7 @@ function renderSea() {
   { const zz = seaZoom(); drawHushFog(cam.x, cam.y, W / zz, H / zz); }
   for (let i = 0; i < 5; i++) { const a = time * 0.4 + i * 1.3, gx = boat.x + Math.cos(a) * (180 + i * 30), gy = boat.y + Math.sin(a * 0.8) * (140 + i * 20) - 60, f = Math.sin(time * 8 + i) * 3; ctx.fillStyle = 'rgba(0,20,50,0.18)'; ctx.beginPath(); ctx.ellipse(gx + 30, gy + 50, 5, 2, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(gx - 6, gy - f); ctx.quadraticCurveTo(gx - 3, gy - 3, gx, gy); ctx.quadraticCurveTo(gx + 3, gy - 3, gx + 6, gy - f); ctx.stroke(); }
   drawNight2('sea');
+  drawPost6();
   drawHushSeaHaze();
   screenGrade(false);
 }
@@ -5471,7 +6011,7 @@ function render() {
   else if (scene === 'ending') renderEnding();
   drawTouchControls();
   try { drawItemRing(); } catch (e) { window.__ringErr = String(e && e.stack || e); }
-  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, exp5: { get ents(){return ents}, get A(){return A}, get beams(){return spBeams}, get roc(){return ents.find(e=>e.t==='roc')}, get disc(){return disc}, spBeamHits, rocSheltered, GALE }, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools, X3, trailDone, get anchors() { return anchors; } }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__g.exp4 = { get lensOn() { return lensOn; }, toggleLens, turnWheel, cisGateOpen, LCACHE, get maw() { return ents.find((q) => q.t === 'maw'); }, get ents() { return ents; }, get A() { return A; }, get bombs() { return bombs; }, get hero() { return hero; }, tideTurnIn, mawHit, nearestInteract, interact, solid }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
+  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, get fatal(){return fatalErr ? String(fatalErr.stack || fatalErr) : null}, exp6: { get ents(){return ents}, get A(){return A}, get w(){return ents.find(e=>e.t==='wprime')}, get shades(){return ents.filter(e=>e.t==='wshade'&&!e.dead)}, get race(){return race6}, get sight(){return sightOn}, toggleSight, SOUND, SND_HEART, SND_SHRINE, SND_WRECK, sndQ, soundOpen, get lantern(){return lantern}, set lantern(v){lantern=v}, get pc(){return wpPoolCd} }, exp5: { get ents(){return ents}, get A(){return A}, get beams(){return spBeams}, get roc(){return ents.find(e=>e.t==='roc')}, get disc(){return disc}, spBeamHits, rocSheltered, GALE }, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools, X3, trailDone, get anchors() { return anchors; } }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__g.exp4 = { get lensOn() { return lensOn; }, toggleLens, turnWheel, cisGateOpen, LCACHE, get maw() { return ents.find((q) => q.t === 'maw'); }, get ents() { return ents; }, get A() { return A; }, get bombs() { return bombs; }, get hero() { return hero; }, tideTurnIn, mawHit, nearestInteract, interact, solid }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
   try { drawGpHint(); } catch (e) {}
   if (fatalErr) drawFatal();
   try { drawGpDebug(); } catch (e) {}
@@ -5608,9 +6148,9 @@ if (opts && opts.debug) window.__ls = { newGame, continueGame, loadArea, enterSe
 // Four item slots on the controller D-pad (buttons 12..15) and on a small touch ring in the top-right corner.
 var DPAD_DIRS = ['up', 'right', 'down', 'left'];
 var DPAD_DEFAULT = { up: 'disc', right: 'bomb', down: 'lantern', left: 'pip' };
-var ITEM_INFO = { disc: { name: 'Disc' }, bomb: { name: 'Bombs' }, lantern: { name: 'Lantern' }, pip: { name: 'Pip' }, lens: { name: 'Lens' } };
-var REMAP_ITEMS = ['disc', 'bomb', 'lantern', 'pip', 'lens'];
-function dpadDefault() { const d = Object.assign({}, DPAD_DEFAULT); if (S && S.flags && S.flags.lens) d.down = 'lens'; return d; }
+var ITEM_INFO = { disc: { name: 'Disc' }, bomb: { name: 'Bombs' }, lantern: { name: 'Lantern' }, pip: { name: 'Pip' }, lens: { name: 'Lens' }, sight: { name: 'Sight' } };
+var REMAP_ITEMS = ['disc', 'bomb', 'lantern', 'pip', 'lens', 'sight'];
+function dpadDefault() { const d = Object.assign({}, DPAD_DEFAULT); if (S && S.flags && S.flags.lens) d.down = 'lens'; if (S && S.flags && S.flags.sight) d.left = 'sight'; return d; }
 var dpadFlash = { up: 0, right: 0, down: 0, left: 0 };
 var dpadFlashT = 0;
 function dpadSlots() {
@@ -5619,12 +6159,12 @@ function dpadSlots() {
   if (new Set(DPAD_DIRS.map((d) => S.dpad[d])).size !== 4) S.dpad = dpadDefault();
   return S.dpad;
 }
-function itemOwned(it) { if (it === 'disc') return !!S.disc; if (it === 'bomb') return !!S.bag; if (it === 'lens') return !!S.flags.lens; return true; }
+function itemOwned(it) { if (it === 'disc') return !!S.disc; if (it === 'bomb') return !!S.bag; if (it === 'lens') return !!S.flags.lens; if (it === 'sight') return !!S.flags.sight; return true; }
 function useSlot(dir) {
   if (!(scene === 'area' || scene === 'sea') || dialog || overlay || fade.phase) return;
   dpadFlash[dir] = 1;
   const it = dpadSlots()[dir];
-  if (!itemOwned(it)) { SFX.error(); toast(it === 'disc' ? "You don't have the Gale Disc yet" : it === 'lens' ? "You don't have the Tideglass Lens yet" : "You don't have the Bomb Satchel yet", '#cfd8ff'); return; }
+  if (!itemOwned(it)) { SFX.error(); toast(it === 'disc' ? "You don't have the Gale Disc yet" : it === 'lens' ? "You don't have the Tideglass Lens yet" : it === 'sight' ? "Pip hasn't learned the Wake-Sight yet" : "You don't have the Bomb Satchel yet", '#cfd8ff'); return; }
   if (it === 'disc') {
     if (scene !== 'area') { toast('The Gale Disc only works on land', '#cfd8ff'); return; }
     if (!disc) { aiming = !aiming; aimPath = null; SFX.tick(); }
@@ -5632,11 +6172,13 @@ function useSlot(dir) {
     if (scene !== 'area') { toast('Bombs only work on land', '#cfd8ff'); return; }
     placeBomb();
   } else if (it === 'lantern') {
+    if (expLantern6()) return;
     if (scene === 'area' && A && A.def.timed) toast('Moonlantern: ' + fmtTime(lantern) + ' of moonlight left', '#d8d0ff');
     else toast('Moonlantern: lit inside the Hollow Temple (' + fmtTime(S.lanternMax) + ' per visit)', '#d8d0ff');
   } else if (it === 'pip') {
     if (scene === 'sea') say([objective()], 'Pip'); else pipHint();
   } else if (it === 'lens') toggleLens();
+  else if (it === 'sight') toggleSight();
 }
 function itemRingVisible() {
   return (scene === 'area' || scene === 'sea') && !dialog && !overlay && !fade.phase && touchUI && !(typeof gpdbg !== 'undefined' && gpdbg.on);
@@ -5663,6 +6205,7 @@ function itemRingLayout() {
 function drawItemIcon(it, x, y, r, dim) {
   ctx.save();
   if (dim) ctx.globalAlpha *= 0.45;
+  if (it === 'sight' || it === 'rig' || it === 'sigil') { drawIcon6(it, x, y, r); ctx.restore(); return; }
   if (it === 'disc') drawDiscIcon(ctx, x, y, r);
   else if (it === 'bomb') drawBombIcon(ctx, x, y, r);
   else if (it === 'lantern') {
@@ -5774,7 +6317,7 @@ function remapReset() { S.dpad = dpadDefault(); remap.sel = null; SFX.chime(); a
 function remapBack() { overlay = 'map'; remap.sel = null; SFX.tick(); }
 function remapActivate(i) {
   const N = REMAP_ITEMS.length;
-  if (i < N) { const it = REMAP_ITEMS[i]; if (!itemOwned(it) && it === 'lens') { SFX.error(); toast("You don't have the Tideglass Lens yet", '#ffe8b0'); return; } remap.sel = remap.sel === it ? null : it; SFX.tick(); }
+  if (i < N) { const it = REMAP_ITEMS[i]; if (!itemOwned(it) && (it === 'lens' || it === 'sight')) { SFX.error(); toast(it === 'lens' ? "You don't have the Tideglass Lens yet" : "Pip hasn't learned the Wake-Sight yet", '#ffe8b0'); return; } remap.sel = remap.sel === it ? null : it; SFX.tick(); }
   else if (i < N + 4) remapAssign(DPAD_DIRS[i - N]);
   else if (i === N + 4) remapReset();
   else remapBack();
