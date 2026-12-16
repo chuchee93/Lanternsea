@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="exp4-2026-12-16">
+<meta name="lanternsea-build" content="exp5-2026-12-16">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "exp4-2026-12-16";
+  var BUILD = "exp5-2026-12-16";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -1093,7 +1093,7 @@ function solid(tx, ty) {
   if (!A || tx < 0 || ty < 0 || tx >= A.w || ty >= A.h) return true;
   const c = A.tiles[ty][tx];
   if (A.occ[ty * A.w + tx]) return true;
-  if (A.def.cis || c === 'v') { const r4 = expSolid4(c, tx, ty); if (r4 !== undefined) return r4; }
+  if (A.def.cis || A.def.spire || c === 'v' || c === '^') { const r4 = expSolid4(c, tx, ty); if (r4 !== undefined) return r4; }
   switch (c) {
     case '~': case '#': case 'T': case 'P': case 'R': case 'S': return true;
     case 'g': return !A.cut.has(tx + ',' + ty);
@@ -1212,6 +1212,7 @@ function hitArea(x, y, rad, ang, half, dmg, src) {
     if (e.t === 'enemy' && e.hp > 0 && inArc(x, y, e.x, e.y - 8, rad + e.r, ang, half)) damageEnemy(e, dmg, x, y);
     else if (e.t === 'boss' && e.hp > 0 && e.state !== 'sleep' && inArc(x, y, e.x, e.y - 14, rad + e.r, ang, half)) hitBoss(e, dmg, src);
     else if (e.t === 'maw') mawHit(e, dmg, x, y, rad, ang, half);
+    else if (e.t === 'roc') rocHit(e, dmg, x, y, rad, ang, half);
     else if (e.t === 'guard' && inArc(x, y, e.x, e.y - 16, rad + 12, ang, half) && !clinked) { clinked = true; SFX.clink(); burst(e.x, e.y - 20, 8, '#ffe8a0', 90, 'spark'); toast('Wardens are invulnerable. Sneak past!'); }
   }
   const t0x = Math.floor((x - rad) / T), t1x = Math.floor((x + rad) / T), t0y = Math.floor((y - rad) / T), t1y = Math.floor((y + rad) / T);
@@ -1303,6 +1304,7 @@ function updateDisc(dt) {
   for (const e of ents) {
     if (d.hit.has(e)) continue;
     if (e.t === 'enemy' && e.hp > 0 && dist(d.x, d.y, e.x, e.y - 8) < e.r + 8) { d.hit.add(e); e.stun = 2.5; damageEnemy(e, 1, d.x, d.y); }
+    if (e.t === 'roc') rocDisc(e, d);
     if (e.t === 'boss' && e.hp > 0 && e.state !== 'sleep' && dist(d.x, d.y, e.x, e.y - 14) < e.r + 8) { d.hit.add(e); if (e.state !== 'stun') { e.state = 'stun'; e.stun = 3.2; SFX.hit(); burst(e.x, e.y - 20, 12, '#fff', 120, 'spark'); toast('Old Pincher is flipped! Strike now!', '#ffd'); } d.state = 'back'; }
     if (e.t === 'guard' && dist(d.x, d.y, e.x, e.y - 16) < 18) { d.hit.add(e); SFX.clink(); d.state = 'back'; }
   }
@@ -2296,6 +2298,7 @@ function trailDone() { return [S.flags.ribbon && S.flags.scrap, S.flags.tidewell
 function bellSeq() { return (S.flags.bells || '').split(',').filter(Boolean); }
 let anchors = [], bellEcho = null, coveT = 0, chestRiseT = 0, squallFlash = 0, curWarnT = 0, sqWarnT = 0;
 function expObjective3() {
+  if (S.flags.sp1 && !S.flags.roc) return expObjective5();
   if (S.flags.cis1 && !S.flags.sorrelPool) return expObjective4();
   if (!S.flags.keel) return 'Talk to Tamsin again in Brinewick. She has something for your boat.';
   if (!S.flags.bells1) return 'Old Bellows in Morrowfen is worried about the silent sea bells. Go and see him.';
@@ -2405,7 +2408,8 @@ function updateSeaExp3(dt) {
   coveT = Math.max(0, coveT - dt); chestRiseT = Math.max(0, chestRiseT - dt); squallFlash = Math.max(0, squallFlash - dt); curWarnT = Math.max(0, curWarnT - dt); sqWarnT = Math.max(0, sqWarnT - dt);
   if (anchors.length && !tideLow()) { anchors = []; toast('The tide rises and the anchor lines go slack. Try again at the next low tide.', '#ffe8c0'); }
   for (const c of X3.currents) if (inRect(c, boat.x, boat.y)) { boat.x += c.vx * dt; boat.y += c.vy * dt; if (curWarnT <= 0) { curWarnT = 12; toast(c.main ? 'The channel current pushes you back! Ride the slack water down the sides.' : 'A current carries the boat along.', '#cfe8ff'); } }
-  for (const s of squalls()) { const d = dist(boat.x, boat.y, s[0], s[1]); if (d < s[2]) { const a = time * 0.4, f = 75 * (1 - d / s[2] * 0.5); boat.x += Math.cos(a) * f * dt; boat.y += Math.sin(a) * f * dt; if (Math.random() < dt * 0.25) { squallFlash = 0.25; flash = Math.max(flash, 0.12); tone(60, 0.8, 'sawtooth', 0.04); } if (sqWarnT <= 0) { sqWarnT = 10; toast('A squall! Gusts shove the boat off course.', '#d8e0f0'); } } }
+  galeUpdate(dt);
+  for (const s of squalls()) { const d = dist(boat.x, boat.y, s[0], s[1]); if (d < s[2] && !S.flags.gust) { const a = time * 0.4, f = 75 * (1 - d / s[2] * 0.5); boat.x += Math.cos(a) * f * dt; boat.y += Math.sin(a) * f * dt; if (Math.random() < dt * 0.25) { squallFlash = 0.25; flash = Math.max(flash, 0.12); tone(60, 0.8, 'sawtooth', 0.04); } if (sqWarnT <= 0) { sqWarnT = 10; toast('A squall! Gusts shove the boat off course.', '#d8e0f0'); } } }
   const pushT = (x, y, r) => { const d = dist(boat.x, boat.y, x, y); if (d < r) { const a = Math.atan2(boat.y - y, boat.x - x); if (Math.cos(boat.ang) * (x - boat.x) + Math.sin(boat.ang) * (y - boat.y) > d * 0.5) boat.speed *= 0.85; boat.x = x + Math.cos(a) * r; boat.y = y + Math.sin(a) * r; return true; } return false; };
   for (const s of X3.stones) { if (Math.abs(boat.x - s[0]) > 50 || Math.abs(boat.y - s[1]) > 50) continue; if (pushT(s[0], s[1], s[2] + 13) && boat.inv <= 0 && Math.random() < 0.05) SFX.bump(); }
   if (!S.flags.cove) for (const s of X3.coveStacks) pushT(s[0], s[1], s[2] + 14);
@@ -2614,6 +2618,7 @@ Object.assign(ITEMS, {
 function keyId() { return (A && A.def.keyRing) || (A && A.id); }
 function cisGateOpen() { return !!S.flags.tidewell && (!!S.flags.cisOpen || tideLow()); }
 function expAward4(item) {
+  if (expAward5(item)) return;
   if (item === 'ckey') S.keys.cis = (S.keys.cis || 0) + 1;
   else if (item === 'bombs5') { if (S.bag) S.bombs = Math.min(20, S.bombs + 5); else S.glim += 25; }
   else if (item === 'lens') {
@@ -2626,13 +2631,15 @@ function expAward4(item) {
   }
 }
 function expObjective4() {
+  if (S.flags.sp1 && !S.flags.roc) return expObjective5();
   if (!S.flags.cis1) return 'The Tidewell stair on Duskwater Cay drains at low tide. ' + (tideLow() ? 'The tide is low right now. Go down!' : 'Wait for low tide, then go down.');
   if (!S.flags.lens) return 'Explore the Tidewell Cistern. Turn the sluice wheels to raise and lower the water: high water floats rafts and crates, low water drains the basins.';
   if (!S.flags.maw) return 'Use the Tideglass Lens to cross the hidden glass pillars on the second floor, then go down to whatever drinks the tide below.';
   if (!S.flags.sorrelPool) return 'Listen at the moonpool in the Maw\'s Hollow.';
-  return 'The Tidewell is quiet. The Tideglass Lens reads the tide and shows hidden reefs, and three sunken caches hide at sea. (' + fragCount() + ' of 12 fragments.) The Beacon Spire opens in the next chapter.';
+  return expObjective5();
 }
 function expTalk4(n) {
+  if (expTalk5(n)) return true;
   if (n.talk === 'tamsin' && S.flags.lens) {
     if (!S.flags.maw) say(['Is that... the Tideglass Lens? Father swore it was real.', 'Something big lives at the bottom of the Tidewell. Be careful down there, Wren.'], 'Tamsin');
     else say(['You beat the thing in the Tidewell? And you heard Sorrel? Then the Lens matters more than ever.', 'The tide\'s turn is when a moving ship slows. Watch the Lens and you will know the moment.', 'Next is the Beacon Spire. Rest first. The sea will keep.'], 'Tamsin');
@@ -2642,6 +2649,8 @@ function expTalk4(n) {
 }
 // ---------- tile rules ----------
 function expSolid4(c, tx, ty) {
+  if (A.def.spire) return expSolid5(c, tx, ty);
+  if (c === '^' && A.id === 'highcairn') return !spireOpen();
   if (A.def.cis) {
     if (c === 'w') return A.lv > 0.12;
     if (c === 'Y') return true;
@@ -2655,6 +2664,7 @@ function expSolid4(c, tx, ty) {
 }
 // ---------- area load ----------
 function expAfterLoad4(id) {
+  expAfterLoad5(id);
   if (id === 'duskwater') {
     const sg = ents.find((e) => e.t === 'sign' && e.tx === 13 && e.ty === 7);
     if (sg) sg.text = !S.flags.tidewell ? ['A stone stair spirals down into a sinkhole full of dark, churning sea water.', 'Words are carved over the arch: TIDEWELL.', 'Far below, something heavy shifts with the tide.']
@@ -2781,6 +2791,7 @@ function drawCisBasins(tx0, tx1, ty0, ty1) {
 }
 // ---------- ground-level details (after the land layer) ----------
 function expGround4(tx0, tx1, ty0, ty1) {
+  expGround5(tx0, tx1, ty0, ty1);
   if (A.id === 'duskwater') drawTidewellStair();
   if (!A.def.cis) return;
   // hidden glass pillars: only the Lens shows them
@@ -2878,6 +2889,7 @@ function drawWheel(tx, ty) {
   if (spin > 0) for (let i = 0; i < 2; i++) if (Math.random() < 0.3) part({ x: x + rnd(-10, 10), y: by - 30 + rnd(-8, 8), z: 2, vx: rnd(-20, 20), vy: rnd(-20, 0), life: 0.4, max: 0.4, size: 1.5, col: '#cfeaff', type: 'spark' });
 }
 function drawEnt4(e) {
+  if (e.s5) { drawEnt5(e); return; }
   if (e.t === 'maw') drawMaw(e);
   else if (e.t === 'bolt') drawBolt(e);
   else if (e.t === 'whirl') drawWhirl(e);
@@ -3006,6 +3018,7 @@ function cisEvac(o, quiet) {
   return true;
 }
 function expUpdate4(dt, busy) {
+  expUpdate5(dt, busy);
   cisGateT = Math.max(0, cisGateT - dt); mawMsgT = Math.max(0, mawMsgT - dt); cisSweptT = Math.max(0, cisSweptT - dt);
   lensK = clamp(lensK + (lensOn ? dt : -dt) * 3, 0, 1);
   if (A.id === 'duskwater' && !busy && !cisGateOpen() && cisGateT <= 0 && dist(hero.x, hero.y, tc(12), tc(6) + 14) < 26) {
@@ -3031,6 +3044,7 @@ function expUpdate4(dt, busy) {
   }
 }
 function updateEnt4(e, dt, busy) {
+  if (e.s5) { updateEnt5(e, dt, busy); return; }
   if (e.t === 'maw') { if (!busy) updateMaw(e, dt); return; }
   if (busy) return;
   if (e.t === 'bolt') {
@@ -3137,6 +3151,7 @@ function mawDefeated(e) {
   award('heart', () => { toast('A moonpool glows where the Maw fell. Listen to it.', '#d8d0ff'); });
 }
 function expNear4(bd) {
+  if (A.def.spire) return expNear5(bd);
   if (!A.def.cis) return null;
   let best = null, b = Math.min(bd, 40);
   const hx = Math.floor(hero.x / T), hy = Math.floor(hero.y / T);
@@ -3145,6 +3160,7 @@ function expNear4(bd) {
   return best;
 }
 function expInteract4(it) {
+  if (it.x5) { expInteract5(it); return; }
   if (it.x4 === 'wheel') { const a = Math.atan2(tc(it.ty) - hero.y, tc(it.tx) - hero.x); hero.fx = Math.cos(a); hero.fy = Math.sin(a); turnWheel(it.tx, it.ty); }
   else if (it.x4 === 'pool') sorrelPool();
 }
@@ -3179,6 +3195,7 @@ function cisHoles(hole) {
 }
 function drawLandExp4() {
   if (!A) return;
+  drawLandExp5();
   if (A.def.cis) {
     const vx = cam.x, vy = cam.y, vw = W / zoom, vh = H / zoom;
     for (const p of A.glowSp) { if (p[0] < vx - 40 || p[0] > vx + vw + 40 || p[1] < vy - 40 || p[1] > vy + vh + 40) continue; const f = 0.6 + 0.4 * Math.sin(time * 1.4 + p[2]); glow(ctx, p[0], p[1], 16, 'rgba(90,240,200,0.35)', f); ctx.fillStyle = 'rgba(190,255,235,' + (0.6 * f).toFixed(2) + ')'; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(p[0] - 7 + i * 4.5, p[1] - 2 + Math.sin(i * 2 + p[2]) * 2, 1.1, 0, TAU); ctx.fill(); } }
@@ -3277,6 +3294,7 @@ function toggleLens() {
 }
 // ---------- at sea: reef channels and sunken caches ----------
 function drawSeaExp4(cx, cy, vw, vh) {
+  drawSeaExp5(cx, cy, vw, vh);
   if (lensK <= 0.01 || !farOpen()) return;
   const safeC = S.flags.keel || tideHigh(), col = safeC ? 'rgba(90,240,210,' : 'rgba(255,90,90,';
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -3292,14 +3310,533 @@ function drawSeaExp4(cx, cy, vw, vh) {
   ctx.restore();
 }
 function expSeaCands4(cand) {
+  expSeaCands5(cand);
   if (!lensOn) return;
   for (const c of LCACHE) { if (S.flags[c.id]) continue; const d = dist(boat.x, boat.y, c.x, c.y); if (d < 70) cand({ kind: 'lcache', id: c.id, label: 'Haul up cache', d: d - 30 }); }
 }
 function expDoSea4(a) {
+  if (expDoSea5(a)) return true;
   if (a.kind !== 'lcache') return false;
   S.flags[a.id] = true; S.glim += 60; SFX.chest(); autosave('lcache', true);
   const n = LCACHE.filter((c) => S.flags[c.id]).length;
   say(['Through the Lens, a sunken chest glows on the sea floor. Wren hooks it with the boat line and hauls it up.', 'Inside: 60 glimmers, wrapped in oilcloth! (' + n + ' of 3 caches)'], '');
+  return true;
+}
+
+// ===================== EXPANSION M5: THE BEACON SPIRE =====================
+// Wind vents that carry Wren across open shafts, turning mirror-vanes that steer light beams,
+// the Gust Sail (boat holds course in squalls) and Skreel, the Gale Roc, on the open beacon top.
+let spBeams = [], spWind = [], spMsgT = 0, spSkyC = null, spShaftC = null, galeWarnT = 0, gustSailT = 0, spGust = null;
+const GALE = { x: -4000, y: 250, r: 210 };
+function spireOpen() { return !!S.flags.tidewell; }
+AREAS.highcairn.map[4] = AREAS.highcairn.map[4].replace('c', '^');
+AREAS.highcairn.exits = Object.assign({}, AREAS.highcairn.exits, { '^': { to: 'sp1', x: 12, y: 13 } });
+AREAS.sp1 = { name: 'Beacon Spire · Floors 1–2', theme: 'temple', music: 'cave', spire: true, keyRing: 'spire', spawn: [12, 13], map: [
+  '########################',
+  '#______________________#',
+  '#__^___________________#',
+  '#______________________#',
+  '#OOOOOOOOOOOOOOOOOOOOOO#',
+  '#_________OOO__________#',
+  '#_________OOO__________#',
+  '#_________OOO__________#',
+  '#OOOOOOOOOOOOOOOOOOOOOO#',
+  '#OOOOOOOOOOOOOOOOOOOOOO#',
+  '#OOOOOOOOOOOOOOOOOOOOOO#',
+  '#______________________#',
+  '#______________________#',
+  '#______________________#',
+  '###########_E_##########',
+  '########################'],
+  ents: [
+    { t: 'chest', x: 1, y: 12, item: 'glim50', id: 'sp1glim' },
+    { t: 'chest', x: 22, y: 6, item: 'bombs5', id: 'sp1bomb' },
+    { t: 'sign', x: 8, y: 13, text: ['Words cut deep into the cliff stone:', '"The wind of the Spire climbs as the keepers climbed. Stand on a vent, and let it carry you."'] },
+    { t: 'enemy', kind: 'bat', x: 16, y: 12 }, { t: 'enemy', kind: 'bat', x: 4, y: 6 }, { t: 'enemy', kind: 'bat', x: 14, y: 2 },
+  ], exits: { '^': { to: 'sp2', x: 19, y: 8 }, E: { to: 'highcairn', x: 10, y: 5 } } };
+AREAS.sp2 = { name: 'Beacon Spire · Floors 3–4', theme: 'temple', music: 'cave', spire: true, keyRing: 'spire', spawn: [19, 8], map: [
+  '########################',
+  '#______#_______________#',
+  '#______#_______________#',
+  '#______#_______________#',
+  '#______X_______________#',
+  '#______#_______________#',
+  '########_______________#',
+  '########_______________#',
+  '########_______________#',
+  '########___________v___#',
+  '###############D########',
+  '########_______________#',
+  '########_______________#',
+  '########____________^__#',
+  '########################',
+  '########################'],
+  ents: [
+    { t: 'chest', x: 3, y: 4, item: 'key', id: 'sp2key' },
+    { t: 'chest', x: 15, y: 12, item: 'gust', id: 'sp2gust', big: true },
+    { t: 'sign', x: 10, y: 11, text: ['A carved relief covers the whole wall, worn smooth by wind.', 'It shows a tall figure in a long veil, holding up a lantern, leading a small girl up a gangplank onto a ship with no anchor.', 'The girl has a satchel over one shoulder and a ribbon in her hair. The carver even cut the little moon charm on her satchel.', 'Wren traces the girl\'s face with a finger. "Sorrel..."', 'Under the relief, a line of old letters: THE TENDER TAKES WHAT THE SEA FORGETS.'] },
+    { t: 'sign', x: 18, y: 2, text: ['A bronze plate by the lamp:', '"Turn the vanes to carry the light. Where light lands on crystal, the Spire opens its doors."'] },
+    { t: 'enemy', kind: 'bat', x: 16, y: 4 }, { t: 'enemy', kind: 'bat', x: 10, y: 9 }, { t: 'enemy', kind: 'bat', x: 18, y: 12 },
+  ], exits: { v: { to: 'sp1', x: 4, y: 2 }, '^': { to: 'sp3', x: 10, y: 11 } } };
+AREAS.sp3 = { name: 'The Open Beacon', theme: 'temple', music: 'cave', spire: true, sky: true, keyRing: 'spire', spawn: [10, 11], map: [
+  'OOOOOOOOOOOOOOOOOOOOOO',
+  'OOOO______________OOOO',
+  'OOO________________OOO',
+  'OO__________________OO',
+  'OO__________________OO',
+  'OO__________________OO',
+  'OO__________________OO',
+  'OO__________________OO',
+  'OO__________________OO',
+  'OO__________________OO',
+  'OO__________________OO',
+  'OOO________________OOO',
+  'OOOO______v_______OOOO',
+  'OOOOOOOOOOOOOOOOOOOOOO',
+  'OOOOOOOOOOOOOOOOOOOOOO'],
+  ents: [], exits: { v: { to: 'sp2', x: 19, y: 13 } } };
+const SP_VENTS = { sp1: [[5, 11, 0, -1, 5], [8, 6, 1, 0, 6], [18, 5, 0, -1, 3], [20, 2, 0, 1, 9]] };
+const SP_SETUP = {
+  sp2: { lamps: [[21, 1, -1, 0]], vanes: [[12, 1, 0], [12, 7, 2], [17, 5, 1], [10, 4, 2]], prisms: [[9, 7]] },
+  sp3: { lamps: [[2, 7, 1, 0]], vanes: [[8, 7, 2], [14, 7, 0], [5, 4, 1], [16, 4, 2], [6, 10, 2]], prisms: [] },
+};
+const ROC_SPOTS = [[8, 3], [14, 10], [18, 7]];
+Object.assign(ITEMS, {
+  gust: { name: 'Gust Sail', lines: ['You got the Gust Sail!', 'A sail of storm-grey canvas stitched with wind-runes. It drinks the wind instead of fighting it.', 'Your boat now holds its course in squalls and gales. The wind that threw you off course will carry you instead!'] },
+});
+function expAward5(item) {
+  if (item === 'gust') { S.flags.gust = true; S.act = Math.max(S.act || 0, 5); autosave('gust', true); return true; }
+  return false;
+}
+function expObjective5() {
+  if (!S.flags.sp1) return spireOpen() ? 'The Beacon Spire on Highcairn is open. Sail to Highcairn, far to the west, and climb it.' : 'Talk to Tamsin in Brinewick about the old places of the sea.';
+  if (!S.flags.gust) return 'Climb the Beacon Spire: ride the wind vents across the shafts, and turn the mirror-vanes to carry the light onto the crystal.';
+  if (!S.flags.roc) return 'You have the Gust Sail. Climb to the open beacon at the top of the Spire and relight the Second Flame.';
+  if (!S.flags.maw) return 'The Second Flame burns over Highcairn. The Tidewell on Duskwater Cay still waits below the tide.';
+  if (!S.flags.galeRock) return 'The Second Flame burns. The Gust Sail holds course in squalls: sail into the gale ring north-west of Morrowfen and search Gale Rock.';
+  return 'Two flames burn over the sea, and the Gust Sail rides any wind. (' + fragCount() + ' of 12 fragments.) The last flame, and the way into the Hushwake, wait in the next chapter.';
+}
+function expTalk5(n) {
+  if (n.talk === 'tamsin' && S.flags.roc) {
+    say(['I saw it from the harbor wall, Wren! A gold beam over Highcairn, for the first time since I was little.', 'And that sail... Gale-canvas. Father said the old keepers sailed the storm wall with sails like that.', 'Whatever lies past the Hush, you will need that sail to get through its winds.'], 'Tamsin');
+    return true;
+  }
+  return false;
+}
+// ---------- tiles ----------
+function expSolid5(c, tx, ty) {
+  if (c === 'O') return true;
+  return undefined;
+}
+// ---------- area load ----------
+function expAfterLoad5(id) {
+  if (id === 'highcairn') {
+    const sg = ents.find((e) => e.t === 'sign' && e.tx === 12 && e.ty === 7);
+    if (sg) sg.text = spireOpen() ? (S.flags.roc ? ['The Beacon Spire.', 'The Second Flame burns at the top again. Its gold beam reaches far out over the sea.'] : ['The Beacon Spire.', 'The old iron door has rusted through at last. A cold wind pours down the stair from the top of the tower.', 'Somewhere high above, something huge screams on the wind.'])
+      : ['The Beacon Spire.', 'The great beacon at the top of the cliffs is cold. The tower door is sealed with old iron and sea-salt.', 'Tamsin in Brinewick might know how to open the old places of the sea.'];
+  }
+  if (!A.def.spire) return;
+  spBeams = []; spWind = []; spGust = null; hero.fly = null; hero.flyBack = null;
+  if (!S.flags.sp1) { S.flags.sp1 = true; S.act = Math.max(S.act || 0, 5); autosave('sp1', true); }
+  A.safeP = [hero.x, hero.y];
+  A.vents = (SP_VENTS[id] || []).map((v) => ({ tx: v[0], ty: v[1], dx: v[2], dy: v[3], len: v[4] }));
+  const st = SP_SETUP[id];
+  if (st) {
+    st.lamps.forEach((l) => { ents.push({ t: 'slamp', d4: true, s5: true, tx: l[0], ty: l[1], dx: l[2], dy: l[3], x: tc(l[0]), y: tc(l[1]) + 10 }); A.occ[l[1] * A.w + l[0]] = 2; });
+    st.vanes.forEach((v, i) => { const k = 'vane:' + id + ':' + i; ents.push({ t: 'vane', d4: true, s5: true, i, tx: v[0], ty: v[1], o: S.flags[k] !== undefined ? S.flags[k] : v[2], spin: 0, x: tc(v[0]), y: tc(v[1]) + 10 }); A.occ[v[1] * A.w + v[0]] = 2; });
+    st.prisms.forEach((p) => { ents.push({ t: 'prism', d4: true, s5: true, tx: p[0], ty: p[1], lit: !!S.flags[id + ':gate'], x: tc(p[0]), y: tc(p[1]) + 10 }); A.occ[p[1] * A.w + p[0]] = 2; });
+  }
+  if (id === 'sp3') {
+    ents.push({ t: 'flame2', d4: true, s5: true, x: tc(11), y: tc(3) + 12 }); A.occ[3 * A.w + 11] = 2;
+    if (!S.flags.roc) ents.push({ t: 'roc', d4: true, s5: true, x: tc(11), y: tc(20), z: 220, st: 'wait', tm: 0, ph: 1, wing: 2, hp: 6, hurt: 0, face: 1, hitsWin: 0, spot: -1, swT: 2.5, ang: 0 });
+    else ents.push({ t: 'sportal', d4: true, s5: true, x: tc(13.5), y: tc(11) });
+  }
+}
+// ---------- beams ----------
+function spTraceBeams() {
+  spBeams = [];
+  const lit = new Set();
+  for (const l of ents) {
+    if (l.t !== 'slamp') continue;
+    let tx = l.tx, ty = l.ty, dx = l.dx, dy = l.dy; const pts = [[tc(tx), tc(ty)]];
+    let end = null;
+    for (let n = 0; n < 80; n++) {
+      tx += dx; ty += dy;
+      if (tx < -1 || ty < -1 || tx > A.w || ty > A.h) { end = [tc(tx), tc(ty)]; break; }
+      const c = tileAt(tx, ty);
+      if (tx >= 0 && ty >= 0 && tx < A.w && ty < A.h && (c === '#' || (c === 'X' && !gateOpen()) || (c === 'D' && !S.flags[flagKey('door', tx, ty)]))) { end = [tc(tx) - dx * T / 2, tc(ty) - dy * T / 2]; break; }
+      const e = ents.find((q) => q.tx === tx && q.ty === ty && (q.t === 'vane' || q.t === 'prism' || q.t === 'slamp' || q.t === 'flame2'));
+      if (e && e.t === 'vane' && e.o) { pts.push([tc(tx), tc(ty)]); if (e.o === 1) { const ndx = -dy, ndy = -dx; dx = ndx; dy = ndy; } else { const ndx = dy, ndy = dx; dx = ndx; dy = ndy; } continue; }
+      if (e && e.t !== 'vane') { end = [tc(tx), tc(ty)]; if (e.t === 'prism') lit.add(e); break; }
+    }
+    if (!end) end = [tc(tx), tc(ty)];
+    pts.push(end); spBeams.push({ pts });
+  }
+  for (const e of ents) if (e.t === 'prism') {
+    const was = e.lit; e.lit = lit.has(e) || !!S.flags[A.id + ':gate'];
+    if (lit.has(e) && !S.flags[A.id + ':gate']) {
+      S.flags[A.id + ':gate'] = true; SFX.door(); shake = 4; burst(e.x, e.y - 14, 24, '#fff6c0', 140, 'spark');
+      toast('The light strikes the crystal. Somewhere a gate grinds open!', '#fff2c0'); autosave('spgate', true);
+    } else if (!was && e.lit) burst(e.x, e.y - 14, 10, '#fff6c0', 80, 'spark');
+  }
+}
+function spBeamHits(x, y, r) {
+  for (const b of spBeams) for (let i = 0; i < b.pts.length - 1; i++) {
+    const a = b.pts[i], c = b.pts[i + 1], vx = c[0] - a[0], vy = c[1] - a[1], L2 = vx * vx + vy * vy || 1;
+    const t = clamp(((x - a[0]) * vx + (y - a[1]) * vy) / L2, 0, 1);
+    if (dist(x, y, a[0] + vx * t, a[1] + vy * t) < r) return true;
+  }
+  return false;
+}
+// ---------- hero wind movement ----------
+function spWall(x, y) { const tx = Math.floor(x / T), ty = Math.floor(y / T), c = tileAt(tx, ty); return c === '#' || (c === 'X' && !gateOpen()) || (c === 'D' && !S.flags[flagKey('door', tx, ty)]) || (tx >= 0 && ty >= 0 && tx < A.w && ty < A.h && A.occ[ty * A.w + tx]); }
+function spPush(vx, vy, dt) { const nx = hero.x + vx * dt, ny = hero.y + vy * dt; if (!spWall(nx, hero.y)) hero.x = nx; if (!spWall(hero.x, ny)) hero.y = ny; }
+function spFall() {
+  const back = A.def.sky ? [tc(10.5), tc(9)] : (hero.flyBack || A.safeP);
+  hero.fly = null; hero.flyBack = null;
+  SFX.hurt(); burst(hero.x, hero.y, 14, '#dfe8ff', 90);
+  toast(A.def.sky ? 'The wind snatches Wren off the edge... and Pip drags you back up!' : 'Wren tumbles down the wind shaft... Pip hauls you back up!', '#dfe8ff');
+  startFade(() => { hero.x = back[0]; hero.y = back[1]; hero.inv = 0; hurtHero(1, hero.x, hero.y + 1); hero.kx = 0; hero.ky = 0; });
+}
+// ---------- update ----------
+function expUpdate5(dt, busy) {
+  spMsgT = Math.max(0, spMsgT - dt);
+  if (!A || !A.def.spire) { if (hero) hero.fly = null; return; }
+  spTraceBeams();
+  const tx = Math.floor(hero.x / T), ty = Math.floor(hero.y / T);
+  if (!busy && !fade.phase) {
+    if (hero.fly) {
+      const f = hero.fly, sp = 230 * dt;
+      const nx = hero.x + f.dx * sp, ny = hero.y + f.dy * sp;
+      if (spWall(nx, ny)) f.left = 0; else { hero.x = nx; hero.y = ny; f.left -= sp; }
+      if (Math.random() < dt * 30) part({ x: hero.x + rnd(-6, 6), y: hero.y, z: 2, vx: -f.dx * 40, vy: -f.dy * 40, life: 0.5, max: 0.5, size: 2, col: 'rgba(230,240,255,0.8)', type: 'dot' });
+      if (f.left <= 0) { hero.fly = null; const fb = hero.flyBack; hero.flyBack = null; burst(hero.x, hero.y, 8, '#e8eef8', 60); SFX.bump(); if (tileAt(Math.floor(hero.x / T), Math.floor(hero.y / T)) === 'O') { hero.flyBack = fb; spFall(); } }
+    } else {
+      const c = tileAt(tx, ty);
+      if (c === 'O') spFall();
+      else {
+        A.safeP = [hero.x, hero.y];
+        for (const v of A.vents) if (v.tx === tx && v.ty === ty) {
+          hero.fly = { dx: v.dx, dy: v.dy, left: v.len * T }; hero.flyBack = [tc(tx - v.dx), tc(ty - v.dy)];
+          hero.x = v.dx ? hero.x : tc(tx); hero.y = v.dy ? hero.y : tc(ty);
+          SFX.disc(); burst(tc(tx), tc(ty), 12, '#eef4ff', 90);
+          if (spMsgT <= 0 && !S.flags.spVent) { S.flags.spVent = true; spMsgT = 4; toast('Whoosh! The vent\'s updraft carries Wren across the shaft!', '#e8f0ff'); }
+        }
+      }
+    }
+  }
+  // wind streaks
+  const base = A.def.sky ? 7 : 0, gk = spGust ? 46 : 0;
+  if (Math.random() < dt * (base + gk)) {
+    const vw = W / zoom, vh = H / zoom;
+    if (spGust) spWind.push({ x: cam.x + Math.random() * vw - spGust.dx * 80, y: cam.y + Math.random() * vh - spGust.dy * 80, vx: spGust.dx * 520, vy: spGust.dy * 520, l: rnd(30, 70), life: 0.7 });
+    else spWind.push({ x: cam.x - 40, y: cam.y + Math.random() * vh, vx: rnd(160, 260), vy: rnd(-10, 14), l: rnd(18, 50), life: (vw + 80) / 200 });
+  }
+  for (const w of spWind) { w.x += w.vx * dt; w.y += w.vy * dt; w.life -= dt; }
+  spWind = spWind.filter((w) => w.life > 0);
+  for (const v of A.vents) if (Math.random() < dt * 9) { const k = Math.random() * v.len; part({ x: tc(v.tx) + v.dx * k * T + rnd(-10, 10) * (v.dy ? 1 : 0.3), y: tc(v.ty) + v.dy * k * T + rnd(-10, 10) * (v.dx ? 1 : 0.3), z: rnd(0, 6), vx: v.dx * 120, vy: v.dy * 120, vz: v.dx ? 18 : 0, life: 0.6, max: 0.6, size: 1.4, col: 'rgba(235,245,255,0.85)', type: 'mote' }); }
+}
+// ---------- ents ----------
+function updateEnt5(e, dt, busy) {
+  if (e.spin > 0) e.spin = Math.max(0, e.spin - dt);
+  if (e.t === 'roc') { if (!busy) updateRoc(e, dt); return; }
+  if (busy) return;
+  if (e.t === 'sportal') { if (dist(hero.x, hero.y, e.x, e.y) < 22) startFade(() => loadArea('highcairn', tc(10), tc(6))); }
+  else if (e.t === 'flame2' && S.flags.flame2 && Math.random() < dt * 22) part({ x: e.x + rnd(-10, 10), y: e.y - 30, z: 0, vz: rnd(30, 60), vx: rnd(-8, 8), life: 0.8, max: 0.8, size: rnd(2, 4), col: Math.random() < 0.5 ? '#ffd060' : '#ff8a30', type: 'fire' });
+}
+function expNear5(bd) {
+  let best = null, b = Math.min(bd, 40);
+  for (const e of ents) if (e.t === 'vane') { const d = dist(hero.x, hero.y, e.x, e.y); if (d < b) { b = d; best = { x4: 'vane5', x5: 'vane', e, label: 'Turn Vane' }; } }
+  return best;
+}
+function expInteract5(it) {
+  if (it.x5 !== 'vane') return;
+  const e = it.e, a = Math.atan2(e.y - hero.y, e.x - hero.x); hero.fx = Math.cos(a); hero.fy = Math.sin(a);
+  e.o = (e.o + 1) % 3; e.spin = 0.35; SFX.tick(); burst(e.x, e.y - 18, 6, '#ffe9b0', 50, 'spark');
+  S.flags['vane:' + A.id + ':' + e.i] = e.o;
+  if (!S.flags.spVaneTip) { S.flags.spVaneTip = true; toast('The mirror-vane turns. Folded flat, it lets light pass; angled, it bends the beam.', '#fff2c0'); }
+  autosave('vane', true);
+}
+function spireHoles(hole) {
+  for (const b of spBeams) for (let i = 0; i < b.pts.length - 1; i++) { const a = b.pts[i], c = b.pts[i + 1], n = Math.max(1, Math.round(dist(a[0], a[1], c[0], c[1]) / 40)); for (let k = 0; k <= n; k++) hole(lerp(a[0], c[0], k / n), lerp(a[1], c[1], k / n), 46, 0.55); }
+  for (const e of ents) { if (e.t === 'slamp') hole(e.x, e.y - 18, 80, 0.9); else if (e.t === 'prism') hole(e.x, e.y - 16, e.lit ? 90 : 30, 0.8); else if (e.t === 'vane') hole(e.x, e.y - 14, 26, 0.4); }
+  for (const v of A.vents) hole(tc(v.tx), tc(v.ty), 40, 0.6);
+  for (let ty = 0; ty < A.h; ty++) for (let tx = 0; tx < A.w; tx++) if (A.tiles[ty][tx] === 'O' && hash2(tx, ty, 9) < 0.18) hole(tc(tx), tc(ty), 36, 0.35);
+}
+
+// ---------- roc boss ----------
+function rocSay(t) { if (spMsgT <= 0) { spMsgT = 4.5; toast(t, '#e8f0ff'); } }
+function updateRoc(e, dt) {
+  e.tm += dt; e.hurt = Math.max(0, e.hurt - dt);
+  const go = (s) => { e.st = s; e.tm = 0; };
+  const cx = tc(11), cy = tc(7);
+  if (e.st === 'wait') { if (hero.y < tc(10.2)) { go('intro'); banner = { text: 'Skreel, the Gale Roc', t: 3.5 }; SFX.boom(); shake = 6; mood = 'boss'; } return; }
+  if (e.st === 'intro') { e.x = lerp(e.x, cx, dt * 1.5); e.y = lerp(e.y, cy - 60, dt * 1.5); e.z = lerp(e.z, 90, dt * 1.5); if (e.tm > 2.4) { go('circle'); e.ang = Math.atan2(e.y - cy, e.x - cx); rocSay('Skreel circles high above. Wait for it to swoop low, then clip its wing with the Gale Disc!'); } return; }
+  if (e.st === 'die') { e.z += dt * 120; e.y -= dt * 60; e.x += dt * 90; if (Math.random() < dt * 20) part({ x: e.x + rnd(-30, 30), y: e.y, z: e.z, vz: -20, vx: rnd(-30, 30), life: 1.2, max: 1.2, size: 3, col: '#cfd8ea', type: 'dot' }); if (e.tm > 2.6) { e.dead = true; rocDefeated(); } return; }
+  if (e.ph === 1) {
+    if (e.st === 'circle') {
+      e.ang += dt * 0.9; const tx = cx + Math.cos(e.ang) * 130, ty = cy + Math.sin(e.ang) * 80;
+      e.face = Math.cos(e.ang + Math.PI / 2) >= 0 ? 1 : -1;
+      e.x = lerp(e.x, tx, dt * 3); e.y = lerp(e.y, ty, dt * 3); e.z = lerp(e.z, 90, dt * 2);
+      e.swT -= dt; if (e.swT <= 0) { go('swoop'); e.sx = e.x; e.sy = e.y; const a = Math.atan2(hero.y - e.y, hero.x - e.x), d = dist(e.x, e.y, hero.x, hero.y); e.vx = Math.cos(a) * clamp(d * 1.5, 160, 320); e.vy = Math.sin(a) * clamp(d * 1.5, 160, 320); e.face = e.vx >= 0 ? 1 : -1; SFX.alert(); }
+    } else if (e.st === 'swoop') {
+      const D = 1.4, k = e.tm / D; e.x += e.vx * dt; e.y += e.vy * dt; e.z = 14 + 76 * (1 - Math.sin(Math.PI * clamp(k, 0, 1)));
+      const d = dist(e.x, e.y, hero.x, hero.y);
+      if (d < 90 && e.z < 60) { const a = Math.atan2(hero.y - e.y, hero.x - e.x); spPush(Math.cos(a) * 150, Math.sin(a) * 150, dt); if (Math.random() < dt * 20) spWind.push({ x: hero.x + rnd(-30, 30), y: hero.y + rnd(-30, 10), vx: Math.cos(a) * 400, vy: Math.sin(a) * 400, l: 34, life: 0.3 }); }
+      if (e.z < 26 && d < 28) hurtHero(1, e.x, e.y);
+      if (k >= 1) { go('circle'); e.ang = Math.atan2(e.y - cy, e.x - cx); e.swT = rnd(2.2, 3.2); }
+    }
+  } else {
+    if (e.st === 'hover' || e.st === 'gust') {
+      const s = ROC_SPOTS[e.spot], px = tc(s[0]), py = tc(s[1]);
+      e.x = lerp(e.x, px, dt * 2.2); e.y = lerp(e.y, py, dt * 2.2); e.z = lerp(e.z, 44, dt * 2);
+      e.face = hero.x >= e.x ? 1 : -1;
+      const there = dist(e.x, e.y, px, py) < 12;
+      if (there && spBeamHits(e.x, e.y, 26)) { spGust = null; go('fall'); SFX.hit(); shake = 6; burst(e.x, e.y - e.z, 30, '#fff4c0', 160, 'spark'); rocSay('The beam blinds Skreel! It crashes to the platform, dizzy. Strike with your sword!'); return; }
+      if (e.st === 'hover') { if (e.tm > 2.3) { go('gust'); SFX.spin(); } }
+      else {
+        const a = Math.atan2(hero.y - e.y, hero.x - e.x); spGust = { dx: Math.cos(a), dy: Math.sin(a) };
+        if (!rocSheltered(e)) spPush(Math.cos(a) * 105, Math.sin(a) * 105, dt);
+        if (e.tm > 1.7) { spGust = null; go('hover'); }
+      }
+    } else if (e.st === 'fall') { e.z = Math.max(0, e.z - dt * 160); if (e.z <= 0 && e.tm > 0.4) { go('dizzy'); e.hitsWin = 0; shake = 5; SFX.boom(); burst(e.x, e.y, 20, '#d8d0c0', 100); } }
+    else if (e.st === 'dizzy') { if (e.tm > 5 || e.hitsWin >= 2) { go('rise'); } }
+    else if (e.st === 'rise') { e.z += dt * 80; if (e.tm > 0.8) { const old = e.spot, cand = [0, 1, 2].filter((i) => i !== old && !spBeamHits(tc(ROC_SPOTS[i][0]), tc(ROC_SPOTS[i][1]), 26)); e.spot = cand.length ? cand[Math.floor(Math.random() * cand.length)] : (old + 1) % 3; go('hover'); rocSay('Skreel beats back into the air. Turn the vanes to aim the beam again!'); } }
+  }
+}
+function rocSheltered(e) {
+  for (const v of ents) {
+    if (v.t !== 'vane' && v.t !== 'flame2' && v.t !== 'slamp') continue;
+    const vy = v.y - 8;
+    if (dist(v.x, vy, hero.x, hero.y) > 46) continue;
+    const ax = e.x - hero.x, ay = e.y - hero.y, L = Math.hypot(ax, ay) || 1, bx = v.x - hero.x, by = vy - hero.y;
+    const along = (bx * ax + by * ay) / L, perp = Math.abs(bx * ay - by * ax) / L;
+    if (along > 0 && perp < 24) return true;
+  }
+  return false;
+}
+function rocDisc(e, d) {
+  if (d.hit.has(e) || e.st === 'die' || e.st === 'wait') return;
+  if (e.ph !== 1) { if (dist(d.x, d.y, e.x, e.y) < 34) { d.hit.add(e); SFX.clink(); rocSay('The disc glances off. Skreel hovers out of reach now: use the beam!'); } return; }
+  if (dist(d.x, d.y, e.x, e.y) > 38) return;
+  if (e.z > 55) { d.hit.add(e); rocSay('Too high! Wait until Skreel swoops low.'); return; }
+  d.hit.add(e); d.state = 'back'; e.wing--; e.hurt = 0.5; SFX.hit(); shake = 5; burst(e.x, e.y - e.z, 22, '#e8eef8', 150); for (let i = 0; i < 8; i++) part({ x: e.x, y: e.y, z: e.z, vx: rnd(-60, 60), vy: rnd(-30, 30), vz: rnd(10, 60), g: 40, life: 1.6, max: 1.6, size: 3, col: '#9aaccc', type: 'dot' });
+  if (e.wing <= 0) { e.ph = 2; e.spot = 2; e.st = 'hover'; e.tm = 0; rocSay('The Gale Disc clips Skreel\'s wing! It can\'t climb high now. It will hover and call up gusts: hide behind a vane, and turn the beam onto it!'); }
+  else rocSay('A clean hit on the wing! Once more!');
+}
+function rocHit(e, dmg, x, y, rad, ang, half) {
+  if (!inArc(x, y, e.x, e.y - 12, rad + 30, ang, half)) return;
+  if (e.st !== 'dizzy') { if (e.z < 40 && e.hurt <= 0) { e.hurt = 0.2; SFX.clink(); rocSay(e.ph === 1 ? 'Its feathers turn the blade. Clip its wing with the Gale Disc!' : 'You can\'t reach it in the air. Blind it with the beam!'); } return; }
+  if (e.hurt > 0) return;
+  e.hp--; e.hitsWin++; e.hurt = 0.35; SFX.hit(); shake = 4; burst(e.x, e.y - 16, 16, '#fff', 120, 'spark');
+  if (e.hp <= 0) { e.st = 'die'; e.tm = 0; spGust = null; SFX.boom(); shake = 10; banner = { text: 'Skreel flees into the clouds!', t: 3 }; }
+}
+function rocDefeated() {
+  S.flags.roc = true; S.act = Math.max(S.act || 0, 5); mood = 'cave'; SFX.win();
+  award('heart', () => {
+    S.flags.flame2 = true; autosave('roc', true); SFX.shard(); shake = 6;
+    const f = ents.find((q) => q.t === 'flame2'); if (f) burst(f.x, f.y - 30, 50, '#ffd060', 200, 'spark');
+    say(['The sun-lens beam falls on the great beacon bowl. With a roar, the Second Flame blazes up!', 'A gold beam leaps from the top of the Spire, out across the sea, toward the far grey wall of the Hush.',
+      'In the crackle of the flame, a voice: "Wren? I can see it! A gold thread across the fog!"',
+      'Sorrel: "The ship turned toward it tonight. The tender in the veil stood at the rail and watched it, and for a moment the humming stopped."',
+      'Sorrel: "One flame is left. When the beams cross over the storm wall, a way into the Hushwake opens. But the winds there tear ordinary sails apart."',
+      'Sorrel: "That sail you carry now... it will hold. Please hurry."',
+      'The voice fades into the roar of the fire.'], '', () => {
+      ents.push({ t: 'sportal', d4: true, s5: true, x: tc(13.5), y: tc(11) }); toast('A way down has opened.', '#ffe8b0');
+    });
+  });
+}
+// ---------- drawing ----------
+function spSkyTex() {
+  if (spSkyC) return spSkyC;
+  spSkyC = mkCanvas(256, 256); const g = spSkyC.getContext('2d');
+  for (let i = 0; i < 26; i++) { const x = hash2(i, 1, 3) * 256, y = hash2(i, 2, 3) * 256, r = 18 + hash2(i, 3, 3) * 40; for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); gr.addColorStop(0, 'rgba(255,255,255,0.75)'); gr.addColorStop(0.6, 'rgba(235,242,255,0.35)'); gr.addColorStop(1, 'rgba(235,242,255,0)'); g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); } }
+  return spSkyC;
+}
+function spShaftTex() {
+  if (spShaftC) return spShaftC;
+  spShaftC = mkCanvas(64, 128); const g = spShaftC.getContext('2d');
+  for (let i = 0; i < 14; i++) { const x = hash2(i, 5, 7) * 64, y = hash2(i, 6, 7) * 128, l = 10 + hash2(i, 7, 7) * 26; const gr = g.createLinearGradient(0, y, 0, y + l); gr.addColorStop(0, 'rgba(200,220,255,0)'); gr.addColorStop(0.5, 'rgba(200,220,255,0.28)'); gr.addColorStop(1, 'rgba(200,220,255,0)'); g.fillStyle = gr; g.fillRect(x, y, 1.2, l); g.fillRect(x, y - 128, 1.2, l); }
+  return spShaftC;
+}
+function drawSpireGaps(tx0, tx1, ty0, ty1) {
+  const rects = [];
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) if (A.tiles[ty][tx] === 'O') rects.push([tx * T, ty * T]);
+  if (!rects.length) return;
+  const vx = cam.x, vy = cam.y, vw = W / zoom, vh = H / zoom;
+  ctx.save(); ctx.beginPath(); for (const r of rects) ctx.rect(r[0], r[1], T, T); ctx.clip();
+  if (A.def.sky) {
+    const gr = ctx.createLinearGradient(0, vy, 0, vy + vh); gr.addColorStop(0, '#7fb2e6'); gr.addColorStop(0.55, '#a9cdee'); gr.addColorStop(1, '#d6e6f2'); ctx.fillStyle = gr; ctx.fillRect(vx - 2, vy - 2, vw + 4, vh + 4);
+    // the sea far below, glimpsed through the clouds
+    ctx.fillStyle = 'rgba(40,96,150,0.55)'; for (let i = 0; i < 6; i++) { const sx = ((i * 211 + time * 6) % (vw + 200)) + vx - 100, sy = vy + (i * 97 % vh); ctx.beginPath(); ctx.ellipse(sx, sy, 70, 24, 0, 0, TAU); ctx.fill(); }
+    const tex = spSkyTex();
+    for (const L of [[0.55, 14, 1], [0.8, 32, 1.6]]) { ctx.globalAlpha = L[0]; const off = (time * L[1]) % (256 * L[2]); for (let x = Math.floor((vx - off) / (256 * L[2])) * 256 * L[2] + off - 256 * L[2]; x < vx + vw + 10; x += 256 * L[2]) for (let y = Math.floor(vy / (256 * L[2])) * 256 * L[2]; y < vy + vh + 10; y += 256 * L[2]) ctx.drawImage(tex, x, y, 256 * L[2], 256 * L[2]); }
+    ctx.globalAlpha = 1;
+  } else {
+    const gr = ctx.createLinearGradient(0, vy, 0, vy + vh); gr.addColorStop(0, '#04060c'); gr.addColorStop(1, '#0b1222'); ctx.fillStyle = gr; ctx.fillRect(vx - 2, vy - 2, vw + 4, vh + 4);
+    const st = spShaftTex(), off = (time * 90) % 128; ctx.globalAlpha = 0.9;
+    for (let x = Math.floor(vx / 64) * 64; x < vx + vw + 64; x += 64) for (let y = Math.floor(vy / 128) * 128 - off; y < vy + vh + 128; y += 128) ctx.drawImage(st, x, y);
+    ctx.globalAlpha = 1;
+  }
+  // ledge faces: the stone lip under every floor edge, with shadow falling into the gap
+  for (const r of rects) {
+    const tx = r[0] / T, ty = r[1] / T, up = tileAt(tx, ty - 1);
+    if (up !== 'O') {
+      const fh = A.def.sky ? 22 : 14, g2 = ctx.createLinearGradient(0, r[1], 0, r[1] + fh); g2.addColorStop(0, A.def.sky ? '#8a8278' : '#3a3644'); g2.addColorStop(1, A.def.sky ? '#4d4740' : '#121018'); ctx.fillStyle = g2; ctx.fillRect(r[0], r[1], T, fh);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let k = 0; k < 3; k++) ctx.fillRect(r[0] + ((tx * 13 + k * 11) % 28), r[1] + 3, 1, fh - 4);
+      const g3 = ctx.createLinearGradient(0, r[1] + fh, 0, r[1] + fh + 16); g3.addColorStop(0, 'rgba(0,0,10,0.45)'); g3.addColorStop(1, 'rgba(0,0,10,0)'); ctx.fillStyle = g3; ctx.fillRect(r[0], r[1] + fh, T, 16);
+    }
+  }
+  ctx.restore();
+}
+function expGround5(tx0, tx1, ty0, ty1) {
+  if (A.id === 'highcairn') { const x = tc(10), y = tc(4); if (spireOpen()) { glow(ctx, x, y, 22, 'rgba(200,225,255,0.3)', 0.7 + 0.3 * Math.sin(time * 2)); if (Math.random() < 0.15) part({ x: x + rnd(-12, 12), y: y + 6, z: 4, vy: 40, vx: rnd(-10, 10), life: 0.9, max: 0.9, size: 1.3, col: 'rgba(230,240,255,0.8)', type: 'mote' }); } else { ctx.fillStyle = '#4a3a30'; ctx.fillRect(x - 14, y - 14, 28, 28); ctx.strokeStyle = '#8a6a48'; ctx.lineWidth = 2; for (let i = -10; i <= 10; i += 7) { ctx.beginPath(); ctx.moveTo(x + i, y - 14); ctx.lineTo(x + i, y + 14); ctx.stroke(); } ctx.fillStyle = 'rgba(230,240,240,0.35)'; ctx.fillRect(x - 14, y + 8, 28, 4); } return; }
+  if (!A.def.spire) return;
+  for (const v of A.vents) {
+    const x = tc(v.tx), y = tc(v.ty);
+    shadow(ctx, x, y + 2, 16, 8, 0.4);
+    ctx.fillStyle = '#2a2c34'; ctx.fillRect(x - 13, y - 13, 26, 26); ctx.fillStyle = '#5c6070'; ctx.fillRect(x - 13, y - 13, 26, 3); ctx.fillStyle = '#16171c'; ctx.fillRect(x - 13, y + 10, 26, 3);
+    for (let i = 0; i < 5; i++) { ctx.fillStyle = '#0a0b10'; ctx.fillRect(x - 10 + i * 4.6, y - 9, 2.6, 18); }
+    const p = 0.5 + 0.5 * Math.sin(time * 6 + v.tx); glow(ctx, x, y, 20, 'rgba(210,230,255,0.4)', 0.4 + 0.3 * p);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(v.dy, v.dx)); ctx.fillStyle = 'rgba(235,245,255,' + (0.55 + 0.35 * p).toFixed(2) + ')'; ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(1, -6); ctx.lineTo(1, -2.5); ctx.lineTo(-8, -2.5); ctx.lineTo(-8, 2.5); ctx.lineTo(1, 2.5); ctx.lineTo(1, 6); ctx.closePath(); ctx.fill(); ctx.restore();
+    // the wind lane across the gap
+    ctx.save(); ctx.strokeStyle = 'rgba(225,238,255,0.22)'; ctx.lineWidth = 1.3; ctx.setLineDash([10, 14]); ctx.lineDashOffset = -time * 120;
+    for (const o of [-7, 0, 7]) { ctx.beginPath(); ctx.moveTo(x + (v.dy ? o : 12 * v.dx), y + (v.dx ? o : 12 * v.dy)); ctx.lineTo(x + v.dx * v.len * T + (v.dy ? o : 0), y + v.dy * v.len * T + (v.dx ? o : 0)); ctx.stroke(); }
+    ctx.restore();
+  }
+}
+function drawVane(e) {
+  const x = e.x, y = e.y; shadow(ctx, x, y, 15, 6, 0.55);
+  ctx.fillStyle = '#4a4650'; ctx.beginPath(); ctx.ellipse(x, y - 3, 12, 6, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#6e6874'; ctx.beginPath(); ctx.ellipse(x, y - 5, 11, 5, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#8a6a3a'; ctx.fillRect(x - 2, y - 26, 4, 22);
+  const ang = (e.o === 1 ? -Math.PI / 4 : e.o === 2 ? Math.PI / 4 : Math.PI / 2) + (e.spin > 0 ? e.spin * 8 : 0);
+  ctx.save(); ctx.translate(x, y - 24); const ca = Math.cos(ang), sa = Math.sin(ang);
+  if (e.o === 0 && !(e.spin > 0)) { ctx.fillStyle = '#b08a48'; ctx.fillRect(-12, -3, 24, 5); ctx.fillStyle = '#cfe6f0'; ctx.fillRect(-10, -2, 20, 2); }
+  else {
+    ctx.strokeStyle = '#6a4a20'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-ca * 13, -sa * 13 * 0.8 - 6); ctx.lineTo(ca * 13, sa * 13 * 0.8 - 6); ctx.stroke();
+    ctx.strokeStyle = '#d8b060'; ctx.lineWidth = 5; ctx.stroke();
+    ctx.strokeStyle = '#e8f6ff'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-ca * 11, -sa * 11 * 0.8 - 6); ctx.lineTo(ca * 11, sa * 11 * 0.8 - 6); ctx.stroke();
+    const gl = (time * 0.7 + e.i * 0.3) % 1; ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(lerp(-ca * 11, ca * 11, gl), lerp(-sa * 11 * 0.8, sa * 11 * 0.8, gl) - 6, 1.6, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+  ctx.fillStyle = '#d8b060'; ctx.beginPath(); ctx.arc(x, y - 24, 2.5, 0, TAU); ctx.fill();
+}
+function drawLamp(e) {
+  const x = e.x, y = e.y; shadow(ctx, x, y, 14, 6, 0.6);
+  ctx.fillStyle = '#3c3a44'; ctx.fillRect(x - 10, y - 14, 20, 14); ctx.fillStyle = '#5a5664'; ctx.fillRect(x - 10, y - 14, 20, 3);
+  ctx.fillStyle = '#a07a38'; ctx.fillRect(x - 9, y - 34, 18, 20); ctx.fillStyle = '#d8b060'; ctx.fillRect(x - 9, y - 34, 18, 3);
+  const f = 0.8 + 0.2 * Math.sin(time * 11);
+  ctx.fillStyle = '#fff4c0'; ctx.beginPath(); ctx.arc(x + e.dx * 6, y - 24 + e.dy * 4, 5.5, 0, TAU); ctx.fill();
+  glow(ctx, x + e.dx * 8, y - 24, 30, 'rgba(255,230,150,0.8)', f);
+}
+function drawPrism(e) {
+  const x = e.x, y = e.y; shadow(ctx, x, y, 12, 5, 0.6);
+  ctx.fillStyle = '#4a4650'; ctx.fillRect(x - 9, y - 10, 18, 10); ctx.fillStyle = '#6a6672'; ctx.fillRect(x - 9, y - 10, 18, 2);
+  const c1 = e.lit ? '#fff6c8' : '#7fa8c8', c2 = e.lit ? '#ffd870' : '#36506a';
+  ctx.fillStyle = c2; ctx.beginPath(); ctx.moveTo(x, y - 34); ctx.lineTo(x + 8, y - 20); ctx.lineTo(x, y - 9); ctx.lineTo(x - 8, y - 20); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = c1; ctx.beginPath(); ctx.moveTo(x, y - 34); ctx.lineTo(x + 8, y - 20); ctx.lineTo(x, y - 20); ctx.closePath(); ctx.fill();
+  if (e.lit) glow(ctx, x, y - 22, 34, 'rgba(255,230,140,0.8)', 0.7 + 0.3 * Math.sin(time * 5));
+}
+function drawFlame2(e) {
+  const x = e.x, y = e.y; shadow(ctx, x, y + 2, 30, 10, 0.6);
+  ctx.fillStyle = '#4c4842'; ctx.beginPath(); ctx.ellipse(x, y - 4, 26, 11, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#6a645c'; ctx.fillRect(x - 10, y - 26, 20, 22);
+  const gr = ctx.createLinearGradient(x - 26, 0, x + 26, 0); gr.addColorStop(0, '#5a4a2a'); gr.addColorStop(0.5, '#c8a060'); gr.addColorStop(1, '#4a3a20'); ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(x, y - 30, 26, 10, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = S.flags.flame2 ? '#5a2a10' : '#1c1a1c'; ctx.beginPath(); ctx.ellipse(x, y - 32, 20, 7, 0, 0, TAU); ctx.fill();
+  if (S.flags.flame2) { glow(ctx, x, y - 44, 70, 'rgba(255,190,80,0.75)', 0.85 + 0.15 * Math.sin(time * 9)); for (let i = 0; i < 4; i++) { const h = 22 + Math.sin(time * 8 + i * 2) * 6; ctx.fillStyle = i % 2 ? '#ffb040' : '#ffe080'; ctx.beginPath(); ctx.moveTo(x - 12 + i * 8, y - 32); ctx.quadraticCurveTo(x - 10 + i * 8, y - 32 - h * 0.6, x - 8 + i * 8 + Math.sin(time * 6 + i) * 3, y - 32 - h); ctx.quadraticCurveTo(x - 4 + i * 8, y - 32 - h * 0.5, x - 4 + i * 8, y - 32); ctx.fill(); } }
+  else { ctx.fillStyle = 'rgba(120,120,130,0.6)'; for (let i = 0; i < 3; i++) ctx.fillRect(x - 8 + i * 6, y - 34, 3, 2); }
+}
+function drawRocBody(e, x, y) {
+  const fl = e.st === 'dizzy' ? 0 : Math.sin(time * (e.st === 'gust' ? 14 : 8)), sc = 1;
+  ctx.save(); ctx.translate(x, y); ctx.scale(e.face * sc, sc);
+  if (e.hurt > 0 && Math.floor(time * 20) % 2) ctx.globalAlpha = 0.6;
+  const wingY = e.st === 'dizzy' ? 8 : -14 + fl * 26;
+  for (const s of [-1, 1]) {
+    const clipped = e.ph === 2 && s === -1;
+    ctx.fillStyle = '#3c4a66'; ctx.beginPath(); ctx.moveTo(s * 6, -6); ctx.quadraticCurveTo(s * 40, wingY - 18, s * (clipped ? 56 : 72), wingY); ctx.quadraticCurveTo(s * 44, wingY + 10, s * 6, 8); ctx.closePath(); ctx.fill();
+    for (let k = 0; k < (clipped ? 3 : 5); k++) { const t = 0.55 + k * 0.1, fx = s * (6 + (clipped ? 50 : 66) * t), fy = lerp(4, wingY, t) + 4; ctx.fillStyle = k % 2 ? '#6c7ea0' : '#8fa3c4'; ctx.beginPath(); ctx.ellipse(fx, fy + 6, 4, 12, s * 0.3, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#7a8cae'; ctx.beginPath(); ctx.moveTo(s * 6, -6); ctx.quadraticCurveTo(s * 30, wingY - 14, s * 46, wingY - 2); ctx.quadraticCurveTo(s * 28, wingY + 2, s * 6, 2); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(240,246,255,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(s * 10, -3); ctx.quadraticCurveTo(s * 28, wingY - 10, s * 42, wingY - 3); ctx.stroke();
+  }
+  ctx.fillStyle = '#5a6a8a'; for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.ellipse(k * 4, 18, 3.4, 10, k * 0.15, 0, TAU); ctx.fill(); }
+  const bg = ctx.createLinearGradient(0, -18, 0, 16); bg.addColorStop(0, '#6c7ea0'); bg.addColorStop(1, '#3a4660'); ctx.fillStyle = bg; ctx.beginPath(); ctx.ellipse(0, 0, 13, 18, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#dfe4ee'; ctx.beginPath(); ctx.ellipse(3, 2, 7, 11, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#9aa6bc'; for (let k = 0; k < 6; k++) ctx.fillRect(1 + (k % 3) * 3, -4 + k * 2.4, 1.6, 1.2);
+  ctx.fillStyle = '#6c7ea0'; ctx.beginPath(); ctx.arc(6, -18, 9, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#f2f4fa'; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(1 - k * 3, -26 + k, 2.2, 6, -0.6 - k * 0.2, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = '#f0c040'; ctx.beginPath(); ctx.moveTo(13, -20); ctx.quadraticCurveTo(22, -19, 20, -12); ctx.lineTo(13, -15); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#3a2a10'; ctx.beginPath(); ctx.arc(19.5, -12.5, 1.4, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#ffd040'; ctx.beginPath(); ctx.arc(9, -20, 2.6, 0, TAU); ctx.fill(); ctx.fillStyle = '#101010'; ctx.beginPath(); ctx.arc(9.6, -20, 1.2, 0, TAU); ctx.fill();
+  ctx.restore();
+  if (e.st === 'dizzy') for (let i = 0; i < 3; i++) { const a = time * 4 + i * TAU / 3; ctx.fillStyle = '#ffe870'; ctx.beginPath(); ctx.arc(x + 6 * e.face + Math.cos(a) * 14, y - 32 + Math.sin(a) * 5, 2.4, 0, TAU); ctx.fill(); }
+}
+function drawEnt5(e) {
+  if (e.t === 'vane') drawVane(e);
+  else if (e.t === 'slamp') drawLamp(e);
+  else if (e.t === 'prism') drawPrism(e);
+  else if (e.t === 'flame2') drawFlame2(e);
+  else if (e.t === 'sportal') drawPortal(e);
+  else if (e.t === 'roc') { if (e.st === 'wait') return; const zz = Math.max(0, e.z); shadow(ctx, e.x, e.y, 46 * (1 - zz / 320), 15 * (1 - zz / 320), 0.55 * (1 - zz / 400)); if (zz <= 20) drawRocBody(e, e.x, e.y - 18 - zz); }
+}
+function drawLandExp5() {
+  if (!A || !A.def.spire) return;
+  // the light beams
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const b of spBeams) {
+    for (const L of [[16, 'rgba(255,200,90,0.12)'], [8, 'rgba(255,220,130,0.3)'], [3, 'rgba(255,250,220,0.9)']]) { ctx.strokeStyle = L[1]; ctx.lineWidth = L[0] + (L[0] > 4 ? Math.sin(time * 7) * 1.5 : 0); ctx.beginPath(); b.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1] - 22) : ctx.moveTo(p[0], p[1] - 22))); ctx.stroke(); }
+    const e = b.pts[b.pts.length - 1]; glow(ctx, e[0], e[1] - 22, 22, 'rgba(255,230,160,0.8)', 0.7 + 0.3 * Math.sin(time * 9));
+    for (let i = 0; i < b.pts.length - 1; i++) { const a = b.pts[i], c = b.pts[i + 1], k = (time * 1.6 + i * 0.37) % 1; ctx.fillStyle = 'rgba(255,255,230,0.9)'; ctx.beginPath(); ctx.arc(lerp(a[0], c[0], k), lerp(a[1], c[1], k) - 22, 1.8, 0, TAU); ctx.fill(); }
+  }
+  ctx.restore();
+  // flying roc above everything
+  for (const e of ents) if (e.t === 'roc' && e.st !== 'wait' && e.z > 20) drawRocBody(e, e.x, e.y - 18 - e.z);
+  // wind streaks
+  ctx.save(); ctx.lineCap = 'round';
+  for (const w of spWind) { const s = Math.hypot(w.vx, w.vy) || 1, a = clamp(w.life * 2, 0, 1); ctx.strokeStyle = 'rgba(240,246,255,' + (0.45 * a).toFixed(2) + ')'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(w.x, w.y); ctx.lineTo(w.x - w.vx / s * w.l, w.y - w.vy / s * w.l); ctx.stroke(); }
+  ctx.restore();
+  if (hero.fly) { glow(ctx, hero.x, hero.y - 6, 26, 'rgba(220,235,255,0.5)', 0.8); }
+}
+// ---------- the sea: the Second Flame's beam, the gale ring, squall-proof sailing ----------
+function galeUpdate(dt) {
+  galeWarnT = Math.max(0, galeWarnT - dt); gustSailT = Math.max(0, gustSailT - dt);
+  const d = dist(boat.x, boat.y, GALE.x, GALE.y);
+  if (d < GALE.r + 20) {
+    if (!S.flags.gust) { const a = Math.atan2(boat.y - GALE.y, boat.x - GALE.x); boat.x += Math.cos(a) * 220 * dt; boat.y += Math.sin(a) * 220 * dt; if (galeWarnT <= 0) { galeWarnT = 5; SFX.splash(); shake = 4; toast('A howling gale throws the boat back! You need a sail that can hold its course in wind like this.', '#dfe8ff'); } }
+    else if (d < 46) { const a = Math.atan2(boat.y - GALE.y, boat.x - GALE.x); boat.x = GALE.x + Math.cos(a) * 46; boat.y = GALE.y + Math.sin(a) * 46; }
+  }
+  if (S.flags.gust && gustSailT <= 0) for (const s of squalls()) if (dist(boat.x, boat.y, s[0], s[1]) < s[2]) { gustSailT = 12; toast('The Gust Sail drinks the squall\'s wind and holds your course!', '#e8f0ff'); break; }
+  if (S.flags.gust && gustSailT <= 0 && d < GALE.r) { gustSailT = 12; toast('The Gust Sail holds steady in the gale!', '#e8f0ff'); }
+}
+function drawSeaExp5(cx, cy, vw, vh) {
+  const hx = -4350, hy = 1180;
+  if (S.flags.flame2) {
+    const nk = typeof nightK === 'function' ? nightK() : 0, a0 = 2.55 + Math.sin(time * 0.15) * 0.05, L = 1700;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const ex = hx + Math.cos(a0) * L, ey = hy + Math.sin(a0) * L;
+    const gr = ctx.createLinearGradient(hx, hy, ex, ey); gr.addColorStop(0, 'rgba(255,214,120,' + (0.35 + 0.3 * nk).toFixed(2) + ')'); gr.addColorStop(1, 'rgba(255,214,120,0)');
+    ctx.fillStyle = gr; const px = -Math.sin(a0), py = Math.cos(a0);
+    ctx.beginPath(); ctx.moveTo(hx + px * 6, hy + py * 6); ctx.lineTo(ex + px * 120, ey + py * 120); ctx.lineTo(ex - px * 120, ey - py * 120); ctx.lineTo(hx - px * 6, hy - py * 6); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    if (inView(hx, hy, 120, cx, cy, vw, vh)) { glow(ctx, hx, hy, 60, 'rgba(255,200,100,0.8)', 0.8 + 0.2 * Math.sin(time * 8)); if (Math.random() < 0.3) part({ x: hx + rnd(-6, 6), y: hy, z: 0, vz: 40, life: 0.8, max: 0.8, size: 2.5, col: '#ffc060', type: 'fire' }); }
+  }
+  if (inView(GALE.x, GALE.y, GALE.r + 80, cx, cy, vw, vh)) {
+    ctx.save();
+    ctx.globalAlpha = 0.55; ctx.drawImage(lightSpr('30,36,56'), GALE.x - GALE.r * 1.3, GALE.y - GALE.r * 1.3, GALE.r * 2.6, GALE.r * 2.6); ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(220,232,250,0.35)'; ctx.lineWidth = 1.5;
+    for (let i = 0; i < 22; i++) { const a = time * 1.2 + i * TAU / 22, r = GALE.r * (0.55 + 0.45 * hash2(i, 4, 2)); ctx.beginPath(); ctx.arc(GALE.x, GALE.y, r, a, a + 0.35); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(200,215,240,0.35)'; for (let i = 0; i < 26; i++) { const x = GALE.x + (hash2(i, 1, 6) - 0.5) * GALE.r * 1.8, y = GALE.y + (((hash2(i, 2, 6) * 400 + time * 260) % 400) - 200) * GALE.r / 200; if (dist(x, y, GALE.x, GALE.y) > GALE.r) continue; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 12); ctx.stroke(); }
+    shadow(ctx, GALE.x, GALE.y + 4, 30, 12, 0.5); ctx.fillStyle = '#5a5650'; ctx.beginPath(); ctx.ellipse(GALE.x, GALE.y, 26, 14, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#7a746a'; ctx.beginPath(); ctx.ellipse(GALE.x - 4, GALE.y - 5, 18, 9, 0, 0, TAU); ctx.fill();
+    if (!S.flags.galeRock) glow(ctx, GALE.x, GALE.y - 6, 18, 'rgba(255,230,150,0.6)', 0.6 + 0.4 * Math.sin(time * 4));
+    if (Math.random() < 0.05) { squallFlash = 0.15; }
+    ctx.restore();
+  }
+}
+function expSeaCands5(cand) {
+  if (S.flags.galeRock) return;
+  const d = dist(boat.x, boat.y, GALE.x, GALE.y); if (d < 90) cand({ kind: 'galeRock', label: 'Search Gale Rock', d: d - 40 });
+}
+function expDoSea5(a) {
+  if (a.kind !== 'galeRock') return false;
+  S.flags.galeRock = true; S.glim += 120; SFX.chest(); autosave('galeRock', true);
+  say(['In the still eye of the gale, a keeper\'s strongbox is wedged in the rocks.', 'Inside: 120 glimmers, and a page of a keeper\'s log:', '"The Grey Chandler asked us for our flames. We said no. Now his ship circles in the Hush, and the storm wall rises higher every year. Three flames hold it back. Keep them lit."'], '');
   return true;
 }
 
@@ -3575,6 +4112,7 @@ function groundClass(Ar, tx, ty) {
   const c = (tx < 0 || ty < 0 || tx >= Ar.w || ty >= Ar.h) ? (dungeon ? '#' : '~') : Ar.tiles[ty][tx];
   if (c === '~') return 'water';
   if (Ar.def.cis && CIS_W.indexOf(c) >= 0) return 'water';
+  if (Ar.def.spire && c === 'O') return 'water';
   if (c === '=') return 'plank';
   if (isWall(c)) return 'wall';
   if (dungeon) return 'floor';
@@ -3841,7 +4379,7 @@ function renderArea() {
   }
   for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) { if (A.tiles[ty][tx] !== '~') continue; const ph = hash2(tx, ty, 4) * 50; const sv = Math.sin(time * 1.7 + ph); if (sv > 0.96) sparkle(ctx, tx * T + hash2(tx, ty, 5) * T, ty * T + hash2(tx, ty, 6) * T, 3 + (sv - 0.96) * 60, dungeon ? 0.4 : 0.9); }
   ctx.restore();
-  if (A.def.cis) drawCisBasins(tx0, tx1, ty0, ty1);
+  if (A.def.cis) drawCisBasins(tx0, tx1, ty0, ty1); else if (A.def.spire) drawSpireGaps(tx0, tx1, ty0, ty1);
   if (!DBG.noStatic) ctx.drawImage(A.gfx.land, 0, 0, Wd, Hd);
   // ground-level dynamic
   for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
@@ -3892,7 +4430,7 @@ function renderArea() {
   // aim path
   if (aiming && aimPath && aimPath.length > 1) { ctx.save(); ctx.setLineDash([5, 5]); ctx.lineDashOffset = -time * 30; ctx.strokeStyle = 'rgba(160,255,240,0.95)'; ctx.lineWidth = 2.2; ctx.beginPath(); aimPath.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.restore(); const e = aimPath[aimPath.length - 1]; drawDiscIcon(ctx, e[0], e[1], 5); }
   // lighting
-  if (dungeon && !DBG.noDark) renderDark(th);
+  if (dungeon && !DBG.noDark && !A.def.sky) renderDark(th);
   else if (th === 'ashen') { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = 'rgba(60,20,10,0.12)'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.setTransform(k, 0, 0, k, Math.round((-cam.x + sx) * k), Math.round((-cam.y + sy) * k)); }
   // vision cones (above darkness so they read clearly)
   for (const e of ents) if (e.t === 'guard') drawCone(ctx, e, 4.6 * T, 1.8);
@@ -3932,7 +4470,7 @@ function renderDark(th) {
   const dw = Math.ceil(W / 2), dh = Math.ceil(H / 2);
   if (!darkC || darkC.width !== dw || darkC.height !== dh) darkC = mkCanvas(dw, dh);
   const g = darkC.getContext('2d'); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, dw, dh);
-  g.fillStyle = A.def.cis ? 'rgba(2,10,20,0.68)' : th === 'cave' ? 'rgba(2,10,12,0.72)' : 'rgba(4,3,14,0.84)'; g.fillRect(0, 0, dw, dh);
+  g.fillStyle = A.def.cis ? 'rgba(2,10,20,0.68)' : A.def.spire ? 'rgba(8,10,24,0.6)' : th === 'cave' ? 'rgba(2,10,12,0.72)' : 'rgba(4,3,14,0.84)'; g.fillRect(0, 0, dw, dh);
   g.globalCompositeOperation = 'destination-out';
   const hole = (x, y, r, a) => { const sx = (x - cam.x) * zoom / 2, sy = (y - cam.y) * zoom / 2, sr = r * zoom / 2; if (sx < -sr || sy < -sr || sx > dw + sr || sy > dh + sr) return; g.globalAlpha = a === undefined ? 1 : a; g.drawImage(TEX.glow, sx - sr, sy - sr, sr * 2, sr * 2); };
   const lr = A.def.timed ? 70 + 100 * clamp(lantern / S.lanternMax, 0, 1) : 120;
@@ -3940,7 +4478,7 @@ function renderDark(th) {
   for (const t of A.torches) { const f = 1 + Math.sin(time * 9 + t[0]) * 0.05 + Math.random() * 0.04; hole(t[0], t[1] + 14, 100 * f); }
   for (let ty = 0; ty < A.h; ty++) for (let tx = 0; tx < A.w; tx++) { const c = A.tiles[ty][tx]; if (c === 'o') hole(tc(tx), tc(ty), 46, 0.8); else if (c === 'S') hole(tc(tx), tc(ty), 50, 0.8); else if (c === 'E' || c === 'v' || c === '^') hole(tc(tx), tc(ty), 40, 0.6); else if (c === '~' && th === 'cave' && (tx + ty) % 3 === 0) hole(tc(tx), tc(ty), 30, 0.5); }
   for (const e of ents) { if (e.t === 'shard') hole(e.x, e.y - 14, 50); else if (e.t === 'guard') hole(e.x, e.y - 30, 60, 0.9); else if (e.t === 'portal') hole(e.x, e.y, 70); else if (e.t === 'chest' && e.reveal) hole(e.x, e.y - 20, 70); else if (e.t === 'boss' && e.state !== 'sleep') hole(e.x, e.y - 10, 80, 0.7); else if (e.t === 'enemy' && e.kind === 'bat') hole(e.x, e.y - 18, 20, 0.5); }
-  if (A.def.cis) cisHoles(hole);
+  if (A.def.cis) cisHoles(hole); else if (A.def.spire) spireHoles(hole);
   hole(pip.x, pip.y - 26, 46, 0.8);
   if (disc) hole(disc.x, disc.y, 40); for (const b of bombs) hole(b.x, b.y - 10, 34);
   for (const p of parts) if (p.type === 'fire') hole(p.x, p.y - p.z, 30, 0.3);
@@ -4933,7 +5471,7 @@ function render() {
   else if (scene === 'ending') renderEnding();
   drawTouchControls();
   try { drawItemRing(); } catch (e) { window.__ringErr = String(e && e.stack || e); }
-  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools, X3, trailDone, get anchors() { return anchors; } }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__g.exp4 = { get lensOn() { return lensOn; }, toggleLens, turnWheel, cisGateOpen, LCACHE, get maw() { return ents.find((q) => q.t === 'maw'); }, get ents() { return ents; }, get A() { return A; }, get bombs() { return bombs; }, get hero() { return hero; }, tideTurnIn, mawHit, nearestInteract, interact, solid }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
+  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, exp5: { get ents(){return ents}, get A(){return A}, get beams(){return spBeams}, get roc(){return ents.find(e=>e.t==='roc')}, get disc(){return disc}, spBeamHits, rocSheltered, GALE }, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools, X3, trailDone, get anchors() { return anchors; } }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__g.exp4 = { get lensOn() { return lensOn; }, toggleLens, turnWheel, cisGateOpen, LCACHE, get maw() { return ents.find((q) => q.t === 'maw'); }, get ents() { return ents; }, get A() { return A; }, get bombs() { return bombs; }, get hero() { return hero; }, tideTurnIn, mawHit, nearestInteract, interact, solid }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
   try { drawGpHint(); } catch (e) {}
   if (fatalErr) drawFatal();
   try { drawGpDebug(); } catch (e) {}
