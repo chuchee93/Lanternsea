@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="exp2-hud-2026-12-16">
+<meta name="lanternsea-build" content="exp3-2026-12-16">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "exp2-hud-2026-12-16";
+  var BUILD = "exp3-2026-12-16";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -1526,12 +1526,12 @@ function seaAction() {
     const w = EXP.wreck, dw = dist(boat.x, boat.y, w.x, w.y); if (dw < 120 && !S.flags.wreck) cand({ kind: 'wreck', label: 'Search wreck', d: dw - 60 });
     const bc = EXP.beacon, db = dist(boat.x, boat.y, bc.x, bc.y); if (db < bc.r + 110) cand({ kind: 'beacon', label: S.flags.candle ? 'Old beacon' : 'Relight beacon', d: db - bc.r });
   }
-  expSeaCands2(cand);
+  expSeaCands2(cand); expSeaCands3(cand);
   return best;
 }
 function doSeaAction(a) {
   if (!a) return;
-  if (expDoSea2(a)) return;
+  if (expDoSea2(a) || expDoSea3(a)) return;
   if (a.kind === 'dock') { dock(a.isl); return; }
   if (a.kind === 'buoy') {
     if (!S.flags.sorrel1) { say(['An old lantern buoy, its wick cold and wet. It leans toward the fog as if listening.'], ''); return; }
@@ -1671,6 +1671,17 @@ function drawSeaExp(cx, cy, vw, vh) {
   }
 }
 // the Hush fog wall, drawn above the boat in world space
+let fogTile = null;
+function fogTileGet() {
+  if (fogTile) return fogTile;
+  const c = mkCanvas(300, 360), g = c.getContext('2d');
+  for (let yi = -3; yi <= 10; yi++) for (let k = 0; k < 4; k++) {
+    const h = hash2(((yi % 8) + 8) % 8, k, 41), x = (20 + k * 95 + h * 40) / 2, y = yi * 45, r = (130 + h * 90) / 2, a = 0.75 - k * 0.15;
+    const fg = g.createRadialGradient(x, y, 0, x, y, r); fg.addColorStop(0, 'rgba(190,192,208,' + a + ')'); fg.addColorStop(0.6, 'rgba(176,178,196,' + a * 0.6 + ')'); fg.addColorStop(1, 'rgba(170,172,190,0)');
+    g.fillStyle = fg; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  fogTile = c; return c;
+}
 function drawHushFog(cx, cy, vw, vh) {
   if (!S.flags.hush && !S.flags.pearl && !S.flags.fogLift) return;
   const edge = fogX;
@@ -1678,14 +1689,8 @@ function drawHushFog(cx, cy, vw, vh) {
   if (S.flags.candle && edge < -1000) { for (let i = 0; i < 3; i++) { const ix = edge - 120 - i * 40, iy = 1000 + i * 420; if (!inView(ix, iy, 300, cx, cy, vw, vh)) continue; ctx.fillStyle = 'rgba(70,78,96,0.5)'; ctx.beginPath(); ctx.ellipse(ix, iy, 120, 50, 0, 0, TAU); ctx.fill(); glow(ctx, ix + 10, iy - 40, 20 + Math.sin(time * 2 + i) * 4, 'rgba(255,210,140,0.7)'); } }
   const solidX = Math.min(cx + vw + 50, edge - 260);
   if (solidX > cx - 50) { const sg = ctx.createLinearGradient(solidX - 200, 0, solidX, 0); sg.addColorStop(0, 'rgba(176,180,196,0.97)'); sg.addColorStop(1, 'rgba(176,180,196,0.9)'); ctx.fillStyle = sg; ctx.fillRect(cx - 60, cy - 60, solidX - cx + 60, vh + 120); }
-  const y0 = Math.floor((cy - 200) / 90), y1 = Math.ceil((cy + vh + 200) / 90);
-  for (let yi = y0; yi <= y1; yi++) for (let k = 0; k < 4; k++) {
-    const h = hash2(yi, k, 41), x = edge - 280 + k * 95 + Math.sin(time * 0.25 + yi * 1.3 + k) * 40 + h * 40, y = yi * 90 + Math.cos(time * 0.2 + k + yi) * 20, r = 130 + h * 90;
-    if (x + r < cx || x - r > cx + vw) continue;
-    const a = 0.75 - k * 0.15;
-    const fg = ctx.createRadialGradient(x, y, 0, x, y, r); fg.addColorStop(0, 'rgba(190,192,208,' + a + ')'); fg.addColorStop(0.6, 'rgba(176,178,196,' + a * 0.6 + ')'); fg.addColorStop(1, 'rgba(170,172,190,0)');
-    ctx.fillStyle = fg; ctx.fillRect(x - r, y - r, r * 2, r * 2);
-  }
+  const tile = fogTileGet(), sway = Math.sin(time * 0.25) * 30;
+  for (const L of [[0, 1, 6], [180, 0.55, -4]]) { const yo = ((time * L[2] + L[0]) % 720 + 720) % 720, x = edge - 300 + sway * (L[1] > 0.9 ? 1 : -1); if (x > cx + vw || x + 600 < cx) continue; ctx.globalAlpha = L[1]; for (let ty = Math.floor((cy - yo) / 720) * 720 + yo - 720; ty < cy + vh + 10; ty += 720) ctx.drawImage(tile, x, ty, 600, 720); ctx.globalAlpha = 1; }
   for (let i = 0; i < 6; i++) { const y = cy + ((i * 173 + time * 8) % (vh + 100)) - 50, x = edge + 30 + Math.sin(time * 0.5 + i) * 50; if (x < cx - 100 || x > cx + vw + 100) continue; ctx.strokeStyle = 'rgba(220,222,235,0.18)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(x - 80, y); ctx.quadraticCurveTo(x, y - 12, x + 80, y); ctx.stroke(); }
 }
 // a faint grey haze over the whole sea while the Hush is on
@@ -1707,7 +1712,7 @@ function drawSeaMapExp(r) {
     ctx.fillStyle = '#6a4a2a'; ctx.fillRect(r.x + EXP.wreck.x * r.sc - 4, r.y + EXP.wreck.y * r.sc - 2, 8, 4);
   }
   const fx = Math.max(seaX0(), Math.min(SEA.w, fogX));
-  if (fx > seaX0()) { ctx.fillStyle = 'rgba(170,172,186,0.85)'; ctx.fillRect(r.fx, r.y, (fx - seaX0()) * r.sc, r.h); }
+  if (fx > seaX0()) { ctx.fillStyle = 'rgba(170,172,186,0.85)'; ctx.fillRect(r.fx, r.y, (fx - seaX0()) * r.sc, r.fh || r.h); }
 }
 
 // ===================== EXPANSION, MILESTONE 2: THE FAR CANDLES =====================
@@ -1915,7 +1920,7 @@ function expObjective2() {
   const n = fragCount();
   if (!S.flags.tamsin) return S.flags['visit:brinewick'] ? 'Find Tamsin the cartographer in Brinewick. Her house is at the top of the town.' : 'Sail west past the First Candle to Brinewick, the harbour town of the Far Candles, and find Tamsin the cartographer.';
   if (!S.flags.tidewell) return n >= 3 ? 'You have ' + n + ' chart fragments. Bring them to Tamsin in Brinewick.' : 'Find chart fragments for Tamsin (' + n + ' of 3). Low tide uncovers wrecks and sandbars; high tide opens the reef around Duskwater Cay.';
-  return 'Tamsin\'s chart shows a tide-well under Duskwater Cay. Explore the Far Candles and gather fragments (' + n + ' of 12). The Tidewell Cistern opens in the next chapter.';
+  return expObjective3();
 }
 function revealWest() { for (const id of FC.ids) S.flags['seen:' + id] = true; }
 function tamsinTurnIn() {
@@ -1929,6 +1934,7 @@ function tamsinTurnIn() {
     'You received 50 glimmers. Your sea chart now shows all of the Far Candles.'], '');
 }
 function expTalk2(n) {
+  if (expTalk3(n)) return true;
   const k = n.talk, f = fragCount();
   if (k === 'tamsin') {
     if (!S.flags.tamsin) {
@@ -1967,7 +1973,7 @@ function expTalk2(n) {
   return false;
 }
 function expOnArea2(id) {
-  if (FC.ids.includes(id)) {
+  if (FC.ids.includes(id) || FC.ids3.includes(id)) {
     S.flags['seen:' + id] = true;
     if (!S.flags['visit:' + id]) { S.flags['visit:' + id] = true; autosave('visit:' + id, true); }
   }
@@ -1999,13 +2005,13 @@ function updateSeaExp2(dt) {
   for (const isl of SEA.islands) if (isl.x < 0 && !S.flags['seen:' + isl.id] && dist(boat.x, boat.y, isl.x, isl.y) < isl.r + 650) S.flags['seen:' + isl.id] = true;
   const tv = tideV();
   const push = (x, y, r) => { const d = dist(boat.x, boat.y, x, y); if (d < r) { const a = Math.atan2(boat.y - y, boat.x - x); boat.x = x + Math.cos(a) * r; boat.y = y + Math.sin(a) * r; boat.speed *= 0.5; return true; } return false; };
-  if (tv < 0.35) {
+  if (tv < 0.35 && !S.flags.keel) {
     for (const blobs of FC.reefBlobs) for (const b of blobs) { if (Math.abs(boat.x - b[0]) > 40 || Math.abs(boat.y - b[1]) > 40) continue; if (push(b[0], b[1], b[2] + 12) && boat.inv <= 0) seaHurt(b[0], b[1], 'The reef scraped the hull! Reefs are safe to cross only at high tide.'); }
     const D = FC.dusk, dd = dist(boat.x, boat.y, D.x, D.y);
     if (Math.abs(dd - D.R) < 26) { const a = Math.atan2(boat.y - D.y, boat.x - D.x), out = dd > D.R, rr = out ? D.R + 27 : D.R - 27; boat.x = D.x + Math.cos(a) * rr; boat.y = D.y + Math.sin(a) * rr; boat.speed *= 0.3; boat.route = []; if (reefWarnT <= 0) { reefWarnT = 5; SFX.bump(); toast(out ? 'The reef round Duskwater Cay is too shallow. Wait for high tide.' : 'The tide is out and the reef blocks the way. Wait for the water to rise.', '#ffe8c0'); } }
   }
-  if (tv < -0.2) for (const sb of FC.sandbars) { const p = ellLocal(sb, boat.x, boat.y), w = sb.w + 10, h = sb.h + 10, q = (p[0] * p[0]) / (w * w) + (p[1] * p[1]) / (h * h); if (q < 1) { const k = 1 / Math.sqrt(q || 1e-4), lx = p[0] * k, ly = p[1] * k, c = Math.cos(sb.a), s = Math.sin(sb.a); boat.x = sb.x + lx * c - ly * s; boat.y = sb.y + lx * s + ly * c; boat.speed *= 0.6; } }
-  if (tv < -0.2) push(FC.wreck.x, FC.wreck.y, 58);
+  if (tv < -0.2 && !S.flags.keel) for (const sb of FC.sandbars) { const p = ellLocal(sb, boat.x, boat.y), w = sb.w + 10, h = sb.h + 10, q = (p[0] * p[0]) / (w * w) + (p[1] * p[1]) / (h * h); if (q < 1) { const k = 1 / Math.sqrt(q || 1e-4), lx = p[0] * k, ly = p[1] * k, c = Math.cos(sb.a), s = Math.sin(sb.a); boat.x = sb.x + lx * c - ly * s; boat.y = sb.y + lx * s + ly * c; boat.speed *= 0.6; } }
+  if (tv < -0.2 && !S.flags.keel) push(FC.wreck.x, FC.wreck.y, 58);
   const R = FC.race; if (boat.x > R.x0 && boat.x < R.x1 && boat.y > R.y0 && boat.y < R.y1) { const v = (tideRising() ? 1 : -1) * 85; boat.x += v * dt; if (raceWarnT <= 0) { raceWarnT = 8; toast('A tide race grabs the boat! It runs ' + (v > 0 ? 'east' : 'west') + ' while the tide is ' + (v > 0 ? 'rising' : 'falling') + '.', '#cfe8ff'); } }
   for (let i = 0; i < FC.floats.n; i++) { const p = emberFloat(i); if (dist(boat.x, boat.y, p[0], p[1]) < 24 && boat.inv <= 0) seaHurt(p[0], p[1], 'An ember-float scorched the hull!'); }
 }
@@ -2106,6 +2112,7 @@ function drawSeaExp2(cx, cy, vw, vh) {
 // ---------- island art on the sea chart canvases ----------
 function expIslandGfx(isl, g, items, r, placeTrees) {
   const k = isl.kind;
+  expIslandGfx3(isl, g, items, r, placeTrees);
   if (k === 'brine') {
     placeTrees(7, false, 0.55, 0.72);
     const roofs = ['red', 'blue', 'green', 'red', 'blue', 'red', 'green'];
@@ -2129,7 +2136,7 @@ function expIslandGfx(isl, g, items, r, placeTrees) {
     for (const p of [[-40, -20], [35, 25], [-10, 45]]) { g.fillStyle = 'rgba(0,0,0,0.4)'; g.beginPath(); g.ellipse(p[0], p[1], 16, 10, 0, 0, TAU); g.fill(); g.fillStyle = '#3ab8b0'; g.beginPath(); g.ellipse(p[0], p[1], 13, 8, 0, 0, TAU); g.fill(); g.fillStyle = 'rgba(220,255,250,0.4)'; g.beginPath(); g.ellipse(p[0] - 3, p[1] - 2, 6, 2.5, 0, 0, TAU); g.fill(); }
   }
 }
-function islandOnChart(isl) { return !FC.ids.includes(isl.id) || !!S.flags['seen:' + isl.id]; }
+function islandOnChart(isl) { if (islHidden(isl)) return false; if (FC.ids3.includes(isl.id)) return !!S.flags['seen:' + isl.id]; return !FC.ids.includes(isl.id) || !!S.flags['seen:' + isl.id]; }
 function seaChartTitle() { return farOpen() ? 'Sea Chart  ·  Day ' + dayNum() + ', ' + phaseName() + '  ·  Tide ' + tideName() : 'Sea Chart'; }
 function drawSeaMapExp2(r) {
   if (!farOpen()) return;
@@ -2140,6 +2147,7 @@ function drawSeaMapExp2(r) {
   { const p = P(FC.wreck.x, FC.wreck.y); ctx.fillStyle = '#6a4a2a'; ctx.fillRect(p[0] - 4, p[1] - 2, 8, 4); }
   for (const isl of SEA.islands) if (isl.id === 'duskwater' && S.flags.tidewell) { const p = P(isl.x, isl.y); ctx.strokeStyle = '#7a3aa8'; ctx.lineWidth = 1.5; ctx.beginPath(); for (let a = 0; a < 12; a += 0.3) { const rr = a * 0.7; ctx.lineTo(p[0] + Math.cos(a) * rr, p[1] + Math.sin(a) * rr); } ctx.stroke(); }
   ctx.font = FONT(700, 11); ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(40,24,8,0.85)'; ctx.fillText('Chart fragments ' + fragCount() + ' / 12', r.fx + r.fw - 6, r.y + 14);
+  drawSeaMapExp3(r);
 }
 // ---------- night and light ----------
 const LIGHTS = {};
@@ -2168,6 +2176,7 @@ function drawNight2(mode) {
         const ci = SEA.islands.find(i => i.id === 'cinderholm'); add(ci.x, ci.y, 150, '255,120,50', 0.35);
         for (let i = 0; i < FC.floats.n; i++) { const p = emberFloat(i); add(p[0], p[1], 60, '255,130,50', 0.45); }
       }
+      expLights3(add);
       for (let i = 0; i < 16; i++) { const p = wakeLantern(i); add(p[0], p[1] - 5, 44, '255,236,190', 0.5); }
     } else if (A) {
       const add = (x, y, r, c, a) => { const sx = (x - cam.x) * zoom, sy = (y - cam.y) * zoom, sr = r * zoom; if (sx + sr < 0 || sx - sr > W || sy + sr < 0 || sy - sr > H) return; L.push([sx, sy, sr, c, a]); };
@@ -2183,9 +2192,327 @@ function drawNight2(mode) {
 }
 function drawLandExp2() {
   if (!A) return;
+  drawLandExp3();
   if (A.def.mist) { ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); for (let i = 0; i < 5; i++) { const x = ((i * 271 + time * (8 + i * 3) - cam.x * 0.4 * zoom) % (W + 600) + W + 600) % (W + 600) - 300, y = (i * 173) % H + Math.sin(time * 0.3 + i) * 30, r = 180 + (i % 3) * 60; const fg = ctx.createRadialGradient(x, y, 0, x, y, r); fg.addColorStop(0, 'rgba(225,232,228,0.26)'); fg.addColorStop(1, 'rgba(225,232,228,0)'); ctx.fillStyle = fg; ctx.fillRect(x - r, y - r, r * 2, r * 2); } ctx.restore(); }
   if (A.def.springs) { ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); for (const p of A.def.springs) { const sx = (tc(p[0]) - T / 2 - cam.x) * zoom, sy = (tc(p[1]) - T / 2 - cam.y) * zoom; glow(ctx, sx, sy, 40 * zoom, 'rgba(120,240,220,0.25)'); } ctx.restore(); }
   drawNight2('area');
+}
+
+// ===================== EXPANSION, MILESTONE 3: BOAT UPGRADES AND THE SHOALS =====================
+// The Drift Keel (Tamsin, after trail story 2), the Gullweather Shoals to the south, sea currents,
+// the Bell Line, the current maze, the sunken-ruin dive, the star riddle, and trail stories 3 and 4.
+SEA.h = 3900;
+const X3 = {
+  bells: [ { id: 'deep', x: -3050, y: 300, name: 'deep', col: ['#e0a050', '#8a5a20', '#4a2a08'], s: 1.25, f: 196 },
+           { id: 'bright', x: -4150, y: 450, name: 'bright', col: ['#f0f0f8', '#a0a8b8', '#4a5060'], s: 0.8, f: 784 },
+           { id: 'soft', x: -4500, y: 1750, name: 'soft', col: ['#9ad8b8', '#3a8a6a', '#164a36'], s: 1.0, f: 392 } ],
+  order: ['deep', 'bright', 'soft'],
+  ruin: { x: -3150, y: 3250, R: 150, stones: [[-55, -30], [52, -36], [0, 56]] },
+  wreck: { x: -2200, y: 3725 },
+  kite: { x: -900, y: 3600, stars: [[0, -110], [72, -12], [0, 118], [-72, -12], [0, 215]] },
+  cove: { x: -4780, y: 1000, R: 240 },
+  trail: { a: [-1150, 1560], c: [-1950, 2050], b: [-1700, 2950], n: 12 },
+  currents: [
+    { x0: -2240, x1: -2160, y0: 2880, y1: 3600, vx: 0, vy: -140, main: true },
+    { x0: -2405, x1: -2240, y0: 2890, y1: 3280, vx: 0, vy: 140 },
+    { x0: -2160, x1: -2005, y0: 2955, y1: 3600, vx: 0, vy: 140 },
+    { x0: -2950, x1: -2830, y0: 2450, y1: 3250, vx: 0, vy: 130 },
+    { x0: -3400, x1: -2500, y0: 3700, y1: 3800, vx: 130, vy: 0 },
+    { x0: -1800, x1: -1690, y0: 2700, y1: 3500, vx: 0, vy: -130 } ],
+  flocks: [ [-1500, 3300, 80], [-2300, 2650, 70], [-2050, 2950, 70], [-1800, 3100, 60] ],
+  bottles: [ { id: 'b3', x: -1820, y: 3640, lines: ['A message in a bottle, half full of sand.', '"The channel in the shoals runs the wrong way. You cannot sail up it. Ride the slack water down the sides, and cross where the stones force you to."', '"I never made it. Maybe you will. -T.H."'] },
+             { id: 'b4', x: -3650, y: 1400, lines: ['A message in a bottle, tied with a bell-rope knot.', '"The bells were tuned to point the way: each one, rung in its turn, sends its echo toward the next."', '"Deep, bright, soft. My grandmother sang it to us as a skipping rhyme."'] } ],
+};
+X3.ruinBlobs = (() => { const r = seeded(777), out = [], D = X3.ruin; for (let k = 0; k < 44; k++) { const a = k / 44 * TAU, rr = D.R + (r() - 0.5) * 14; out.push([D.x + Math.cos(a) * rr, D.y + Math.sin(a) * rr, 9 + r() * 7, r()]); } return out; })();
+X3.stones = (() => { const r = seeded(555), st = []; const line = (x0, y0, x1, y1, step) => { const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(L / step)); for (let i = 0; i <= n; i++) { const t = i / n; st.push([x0 + (x1 - x0) * t + (r() - 0.5) * 6, y0 + (y1 - y0) * t + (r() - 0.5) * 6, 15 + r() * 6, r()]); } };
+  line(-2420, 2900, -2420, 3640, 30); line(-1990, 2900, -1990, 3640, 30);
+  for (let k = 0; k <= 22; k++) { const a = k / 22 * Math.PI; st.push([-2205 + Math.cos(a) * 215, 3640 + Math.sin(a) * 215, 15 + r() * 6, r()]); }
+  line(-2420, 3300, -2275, 3300, 26); line(-1990, 2935, -2135, 2935, 26);
+  return st; })();
+X3.coveStacks = (() => { const out = [], C = X3.cove; for (let k = 0; k < 14; k++) { const a = k / 14 * TAU + 0.1; out.push([C.x + Math.cos(a) * C.R, C.y + Math.sin(a) * C.R, 22 + (k % 3) * 4, 0.9 + (k % 4) * 0.12]); } return out; })();
+SEA.islands.push(
+  { id: 'gullshoal', name: 'Gullweather Shoals', x: -1500, y: 3300, r: 150, seed: 61, kind: 'shoal', dock: [11.5, 14.5], need: 'candle' },
+  { id: 'cove', name: 'Hidden Cove', x: -4780, y: 1000, r: 100, seed: 62, kind: 'cove', dock: [10.5, 13.5], need: 'cove' },
+  { id: 'starislet', name: 'Star Islet', x: -900, y: 3600, r: 70, seed: 63, kind: 'islet', hide: 'islet', nodock: true, need: 'islet' });
+SEA.rocks.push([-2600, 3000, 20], [-3600, 3300, 24], [-1200, 3750, 20], [-3000, 3600, 18], [-1000, 3150, 22]);
+SEA.fish.push([-2700, 3400, 60], [-1300, 3500, 50]);
+FC.ids3 = ['gullshoal', 'cove', 'starislet'];
+function islHidden(isl) { return !!(isl.hide && !S.flags[isl.hide]); }
+function fixMap20(rows, w) { return rows.map(r => (r + '~'.repeat(w)).slice(0, w)); }
+Object.assign(AREAS, {
+  cove: { name: 'Hidden Cove', theme: 'isle', music: 'isle', spawn: [10.5, 13.5], map: fixMap20([
+    '~~~~~~~~~~~~~~~~~~~~',
+    '~~~~~##########~~~~~',
+    '~~~###,,,,,,,,###~~~',
+    '~~##,,,,P,,,,,,,##~~',
+    '~~#,,,,,,,,,,P,,,#~~',
+    '~~#,,P,,,,,,,,,,,#~~',
+    '~~#,,,,,,~~~,,,,,#~~',
+    '~~##,,,,~~~~~,,,##~~',
+    '~~~#,,,,,~~~,,,,#~~~',
+    '~~~##,,,,,,,,,,##~~~',
+    '~~~~#,,,,,,,,,,#~~~~',
+    '~~~~~~,,,,,,,,~~~~~~',
+    '~~~~~~~~=====~~~~~~~',
+    '~~~~~~~~~~==~~~~~~~~',
+    '~~~~~~~~~~==~~~~~~~~',
+    '~~~~~~~~~~~~~~~~~~~~'], 20),
+    ents: [ { t: 'chest', x: 9, y: 3, item: 'frag', id: 'cv_frag' }, { t: 'chest', x: 14, y: 8, item: 'glim50', id: 'cv_glim' },
+      { t: 'sign', x: 10, y: 10, text: ['Words are carved into the cove wall, worn soft by the sea:', '"Ring true, and the stone will let you in. Ring false, and it will keep its secrets."'] } ], exits: {} },
+  gullshoal: { name: 'Gullweather Shoals', theme: 'isle', music: 'isle', spawn: [11.5, 14.5], gulls: true, map: fixMap20([
+    '~~~~~~~~~~~~~~~~~~~~~~',
+    '~~~~~~~,,,,,,,~~~~~~~~',
+    '~~~~~,,,,,R,,,,,~~~~~~',
+    '~~~~,,P,,,,,,,P,,~~~~~',
+    '~~~,,,,,,~~~,,,,,,~~~~',
+    '~~~,R,,,~~~~~,,,R,,~~~',
+    '~~,,,,,,,~~~,,,,,,,,~~',
+    '~~,,P,,,,,,,,,,,,P,,~~',
+    '~~,,,,,,,,pp,,,,,,,,~~',
+    '~~~,,,,,,,pp,,,,,,,~~~',
+    '~~~,,R,,,,pp,,,,R,,~~~~',
+    '~~~~,,,,,,pp,,,,,,~~~~~',
+    '~~~~~~,,,,pp,,,,~~~~~~~',
+    '~~~~~~~~~=====~~~~~~~~',
+    '~~~~~~~~~~~==~~~~~~~~~',
+    '~~~~~~~~~~~==~~~~~~~~~',
+    '~~~~~~~~~~~~~~~~~~~~~~',
+    '~~~~~~~~~~~~~~~~~~~~~~'], 22),
+    ents: [ { t: 'npc', x: 13, y: 8, name: 'Tovin Hask', kind: 'sailor', look: ['#c8483a', '#5a1e1a'], talk: 'tovin2' },
+      { t: 'chest', x: 16, y: 3, item: 'frag', id: 'gs_frag' },
+      { t: 'sign', x: 8, y: 8, text: ['Gullweather Shoals.', 'Gulls, wind and shallow water. Mind the squalls, and never fight a current you can ride.'] },
+      { t: 'enemy', x: 5, y: 7, kind: 'crab' }, { t: 'enemy', x: 15, y: 10, kind: 'crab' } ], exits: {} },
+});
+AREAS.highcairn.ents.push({ t: 'sign', x: 14, y: 7, text: ['A carving in the cliff face, half hidden by lichen:', 'Three bells hang in a row. The largest is cut first, then the smallest, then the middle one. A wavy line runs from each bell to the next.'] });
+// ---------- story state helpers ----------
+function trailDone() { return [S.flags.ribbon && S.flags.scrap, S.flags.tidewell, S.flags.bellFixed, S.flags.wake].filter(Boolean).length; }
+function bellSeq() { return (S.flags.bells || '').split(',').filter(Boolean); }
+let anchors = [], bellEcho = null, coveT = 0, chestRiseT = 0, squallFlash = 0, curWarnT = 0, sqWarnT = 0;
+function expObjective3() {
+  if (!S.flags.keel) return 'Talk to Tamsin again in Brinewick. She has something for your boat.';
+  if (!S.flags.bells1) return 'Old Bellows in Morrowfen is worried about the silent sea bells. Go and see him.';
+  if (!S.flags.fisher1) return 'Cora on Coral Isle has a fisher\'s tale for you. Sail east and talk to her.';
+  if (!S.flags.clapper) return 'Find the lost bell clapper in the sunken ruin south of Duskwater Cay. At low tide, drop anchor on its three marked stones.';
+  if (!S.flags.bellFixed) return 'Fit the clapper to the silent deep bell north-east of Morrowfen.';
+  if (!S.flags.wake) return 'On a dark night, follow the pale lanterns south-west from the First Candle.';
+  if (!S.flags.cove) return 'Ring the three sea bells in the order Old Bellows hums. Each bell\'s echo points to the next.';
+  if (!S.flags.shoalWreck) return 'Ride the currents of the Gullweather Shoals down the stone channel to reach the wreck.';
+  if (S.flags.starChart && !S.flags.islet) return 'The star chart shows five stars in a kite shape. At night, find them reflected on the water in the south-east of the Shoals.';
+  return 'Trail stories 1 to 4 are done! Hunt for chart fragments and bottles. (' + fragCount() + ' of 12 fragments.) The Tidewell Cistern opens in the next chapter.';
+}
+// ---------- talk ----------
+function expTalk3(n) {
+  const k = n.talk;
+  if (k === 'tamsin' && S.flags.tidewell && !S.flags.keel) {
+    say(['Wait, before you go! Come and look at this.', 'This was Father\'s Drift Keel. Light wood, bronze edges, shaped to skim. He built it for the shallows out here.', 'Iven fitted it to the Gull\'s Wing while we were talking. She will glide over shallow reefs and sandbars now, at any tide.', 'Old Bellows in Morrowfen has been asking for someone with a good boat. And Cora on Coral Isle sent word about lights on the water.'], 'Tamsin', () => {
+      S.flags.keel = true; S.act = Math.max(S.act || 0, 3); autosave('keel', true); SFX.chest(); banner = { text: 'Drift Keel', t: 3 };
+      say(['You got the Drift Keel! The Gull\'s Wing can now glide over shallow reefs and sandbars at any tide.'], '');
+    });
+    return true;
+  }
+  if (k === 'bellows') {
+    if (!S.flags.bells1) say(['Bellows. I keep the sea bells. Kept them, I should say.', 'Three bells float out on the water: a deep one north-east of here, a bright one far to the north-west, and a soft one down by Cinderholm.', 'Ring them in their order and a ship could follow the sound through any fog. Since the grey came, not one has rung.', 'The deep bell lost its clapper in a storm. The spare was kept in the old bell-house... which sank, long ago, in the shallows south of Duskwater Cay.', 'They say at low tide you can see its marked stones. Drop anchor on all three and the old place gives up its treasure. Will you try?'], 'Old Bellows', () => { S.flags.bells1 = true; autosave('bells1', true); });
+    else if (!S.flags.clapper) say(['The sunken bell-house is south of Duskwater Cay. Go at low tide and drop anchor on each of the three marked stones.', 'That Drift Keel of yours will carry you over its reef.'], 'Old Bellows');
+    else if (!S.flags.bellFixed) say(['You found it! Fit that clapper to the deep bell, north-east of here. I want to hear it.'], 'Old Bellows');
+    else if (!S.flags.cove) { S.flags.hum = true; say(['I heard it ring! Thank you, Wren. My old ears nearly wept.', 'Now listen. The line goes like this... hmmm... deep... bright... soft.', 'Ring them in that order. Each one sends its echo toward the next. When the last one rings, something out west is meant to open.'], 'Old Bellows'); }
+    else say(['The bells sing again, and the cove stands open. You have given these waters their voice back.', 'Fog or no fog, a ship can hear its way home now.'], 'Old Bellows');
+    return true;
+  }
+  if (k === 'cora' && S.flags.hush) {
+    if (!S.flags.fisher1) say(['Wren! The fishers have been talking about nothing else.', 'At night, out past the First Candle, they see pale lights on the water. Dozens of little lanterns, drifting west, with no boats under them.', 'One old fisher followed them. South-west, he said, until the gulls got thick and the water went pale and shallow. Then he lost his nerve.', 'If anyone can follow them, it is you. Go on a dark night.'], 'Cora', () => { S.flags.fisher1 = true; autosave('fisher1', true); });
+    else if (!S.flags.wake) say(['The lights only show at night. Start at the First Candle and follow them south-west.'], 'Cora');
+    else say(['The lanterns led to the Gullweather Shoals? The fishers will not believe me. I am not sure I do!'], 'Cora');
+    return true;
+  }
+  if (k === 'tovin2') {
+    if (!S.flags.shoalWreck) say(['Well, well. The kid with the skiff. Captain Tovin Hask, still the finest salvager in the Far Candles.', 'There is a wreck at the bottom of the stone channel west of here. The current runs straight out of it. Nobody can sail up it.', 'I have tried six times. If you get there first... I will be very annoyed.'], 'Tovin Hask');
+    else say(['You rode the channel? Down the slack water and across? Huh. Not bad.', 'Fine. Next time it is a proper race, you and me, to the biggest wreck in these shoals. I have heard it carries a logbook worth more than the hull.'], 'Tovin Hask');
+    return true;
+  }
+  return false;
+}
+// ---------- sea actions ----------
+function bellNear(maxD) { let best = null; for (const b of X3.bells) { const d = dist(boat.x, boat.y, b.x, b.y); if (d < maxD && (!best || d < best.d)) best = { b, d }; } return best; }
+function expSeaCands3(cand) {
+  if (!farOpen()) return;
+  const bn = bellNear(95);
+  if (bn) { const b = bn.b; let label = 'Ring bell'; if (!S.flags.bellFixed) label = b.id === 'deep' ? (S.flags.clapper ? 'Fit clapper' : 'Look at bell') : 'Look at bell'; cand({ kind: 'x3_bell', b, label, d: bn.d - 55 }); }
+  const R = X3.ruin; if (!S.flags.clapper && tideLow()) X3.ruin.stones.forEach((s, i) => { if (anchors.includes(i)) return; const d = dist(boat.x, boat.y, R.x + s[0], R.y + s[1]); if (d < 48) cand({ kind: 'x3_anchor', i, label: 'Drop anchor', d: d - 30 }); });
+  const w = X3.wreck, dw = dist(boat.x, boat.y, w.x, w.y); if (dw < 120 && !S.flags.shoalWreck) cand({ kind: 'x3_wreck', label: 'Search wreck', d: dw - 60 });
+  const K = X3.kite, dk = dist(boat.x, boat.y, K.x, K.y);
+  if (!S.flags.islet && S.flags.starChart && nightK() > 0.4 && dk < 100) cand({ kind: 'x3_stars', label: 'Read the stars', d: dk - 50 });
+  if (S.flags.islet && !S.flags.isletLoot && dk < 170) cand({ kind: 'x3_islet', label: 'Search islet', d: dk - 70 });
+  for (const b of X3.bottles) { if (S.flags['bottle:' + b.id]) continue; const d = dist(boat.x, boat.y, b.x, b.y); if (d < 80) cand({ kind: 'fc_bottle', b, label: 'Pick up bottle', d: d - 40 }); }
+}
+function ringSound(b) { tone(b.f, 1.6, 'triangle', 0.16); tone(b.f * 2, 1.2, 'sine', 0.07, 1, 0.02); tone(b.f * 3.01, 0.8, 'sine', 0.035, 1, 0.04); }
+function expDoSea3(a) {
+  if (a.kind === 'x3_bell') {
+    const b = a.b; b.ringT = 2.2;
+    if (!S.flags.bellFixed) {
+      if (b.id === 'deep' && S.flags.clapper) { S.flags.bellFixed = true; S.act = Math.max(S.act || 0, 4); ringSound(b); autosave('bellFixed', true); banner = { text: 'The Silent Bells', t: 3 };
+        say(['Wren fits the bronze clapper into the deep bell and gives the rope a pull.', 'BOMMMMM. The sound rolls out across the water, low and warm, and far away the other two bells hum back.', 'Trail story 3 complete. Old Bellows will want to hear about this.'], ''); }
+      else { SFX.bump(); say([b.id === 'deep' ? 'A great bronze bell on a floating frame. Its clapper is missing. It only creaks when the swell rocks it.' : 'A sea bell on a floating frame. It hangs silent, as if waiting for the deep bell to speak first.'], ''); }
+      return true;
+    }
+    ringSound(b);
+    if (S.flags.cove) return true;
+    const seq = bellSeq(), want = X3.order[seq.length];
+    if (b.id === want) {
+      seq.push(b.id); S.flags.bells = seq.join(',');
+      if (seq.length >= 3) openCove(); else { const nx = X3.bells.find(q => q.id === X3.order[seq.length]); bellEcho = { from: b, to: nx, t: 7 }; toast('The ' + b.name + ' bell rings true. Its echo rolls away across the water...', '#e8f0ff'); autosave('bells', true); }
+    } else if (seq.length || b.id !== want) {
+      S.flags.bells = ''; bellEcho = null; tone(150, 0.4, 'square', 0.05); toast(seq.length ? 'The bells jangle out of tune. The line falls silent. Start again.' : 'The ' + b.name + ' bell rings, but the sound dies flat. That is not where the line begins.', '#cfd8ff'); autosave('bells', true);
+    }
+    return true;
+  }
+  if (a.kind === 'x3_anchor') {
+    anchors.push(a.i); SFX.bump(); shake = 2;
+    if (anchors.length >= 3) { S.flags.clapper = true; anchors = []; chestRiseT = 3; SFX.chest(); autosave('clapper', true);
+      say(['The third anchor bites. The marked stones grind and shift, and with a rush of bubbles a barnacled chest bobs up from the ruin!', 'Inside, wrapped in oilskin, is a heavy bronze bell clapper.', 'You got the Bell Clapper! Fit it to the deep bell north-east of Morrowfen.'], ''); }
+    else toast('The anchor catches on the marked stone. (' + anchors.length + ' of 3) Hurry, before the tide turns!', '#e8f0ff');
+    return true;
+  }
+  if (a.kind === 'x3_wreck') { S.flags.shoalWreck = true; S.flags.starChart = true; S.flags['frag:shoalwreck'] = true; S.glim += 100; SFX.chest(); autosave('shoalWreck', true);
+    say(['You made it to the wreck at the bottom of the channel! The current whispers past, but here in the basin the water is still.', 'In the hold: a strongbox with 100 glimmers, and a chart case.', 'One of the charts is a fragment of Tamsin\'s father\'s map! (' + fragCount() + ' of 12)', 'On its back, someone has inked five stars in the shape of a kite, and a note: "When the kite lies on the water, the islet wakes." It points to the south-east corner of the Shoals.'], ''); return true; }
+  if (a.kind === 'x3_stars') { S.flags.islet = true; SFX.chime(); flash = 0.35; shake = 5; autosave('islet', true); banner = { text: 'Star Islet', t: 3 };
+    for (let i = 0; i < 40; i++) { const an = rnd(TAU), l = rnd(0.8, 1.6); part({ x: X3.kite.x + rnd(-60, 60), y: X3.kite.y + rnd(-60, 60), z: 0, vz: rnd(30, 80), g: 40, vx: Math.cos(an) * 20, vy: Math.sin(an) * 20, life: l, max: l, size: rnd(1.5, 3), col: '#e8f0ff', type: 'spark' }); }
+    say(['Wren lines the five reflected stars up with the kite drawn on the chart... and the water begins to churn.', 'Sand and stone heave up out of the sea. A tiny islet rises, glittering, right where the stars lay!'], ''); return true; }
+  if (a.kind === 'x3_islet') { S.flags.isletLoot = true; S.flags['frag:islet'] = true; S.maxHearts += 2; S.hearts = S.maxHearts; SFX.chest(); autosave('isletLoot', true);
+    say(['On the islet\'s little beach, half buried in starry sand, is a sea-glass box.', 'Inside: a chart fragment (' + fragCount() + ' of 12), and a glowing heart vessel!', 'Your hearts went up by one, and all of them are full.'], ''); return true; }
+  return false;
+}
+function openCove() {
+  S.flags.cove = true; S.flags['seen:cove'] = true; bellEcho = null; coveT = 2.5; flash = 0.3; SFX.chime(); autosave('cove', true); banner = { text: 'The Hidden Cove', t: 3.5 };
+  say(['The soft bell answers the other two, and all three ring together in one long chord.', 'Far to the west, past Highcairn, the ring of tall sea stacks shudders... and sinks beneath the waves.', 'Pip: "The bells opened something! A cove, out west. Let\'s go and see!"'], '');
+}
+// ---------- sea: update ----------
+function trailPt(i) { const T3 = X3.trail, t = i / (T3.n - 1), u = 1 - t; return [u * u * T3.a[0] + 2 * u * t * T3.c[0] + t * t * T3.b[0], u * u * T3.a[1] + 2 * u * t * T3.c[1] + t * t * T3.b[1] + Math.sin(time * 0.8 + i) * 8]; }
+function trailOn() { return S.flags.fisher1 && !S.flags.wake && nightK() > 0.35; }
+function squalls() { return [[-2900 + Math.sin(time * 0.05) * 260, 3480, 220], [-1150, 2950 + Math.sin(time * 0.06) * 220, 200]]; }
+function inRect(c, x, y) { return x > c.x0 && x < c.x1 && y > c.y0 && y < c.y1; }
+function updateSeaExp3(dt) {
+  if (!farOpen()) return;
+  bellEcho && (bellEcho.t -= dt) <= 0 && (bellEcho = null);
+  for (const b of X3.bells) if (b.ringT) b.ringT = Math.max(0, b.ringT - dt);
+  coveT = Math.max(0, coveT - dt); chestRiseT = Math.max(0, chestRiseT - dt); squallFlash = Math.max(0, squallFlash - dt); curWarnT = Math.max(0, curWarnT - dt); sqWarnT = Math.max(0, sqWarnT - dt);
+  if (anchors.length && !tideLow()) { anchors = []; toast('The tide rises and the anchor lines go slack. Try again at the next low tide.', '#ffe8c0'); }
+  for (const c of X3.currents) if (inRect(c, boat.x, boat.y)) { boat.x += c.vx * dt; boat.y += c.vy * dt; if (curWarnT <= 0) { curWarnT = 12; toast(c.main ? 'The channel current pushes you back! Ride the slack water down the sides.' : 'A current carries the boat along.', '#cfe8ff'); } }
+  for (const s of squalls()) { const d = dist(boat.x, boat.y, s[0], s[1]); if (d < s[2]) { const a = time * 0.4, f = 75 * (1 - d / s[2] * 0.5); boat.x += Math.cos(a) * f * dt; boat.y += Math.sin(a) * f * dt; if (Math.random() < dt * 0.25) { squallFlash = 0.25; flash = Math.max(flash, 0.12); tone(60, 0.8, 'sawtooth', 0.04); } if (sqWarnT <= 0) { sqWarnT = 10; toast('A squall! Gusts shove the boat off course.', '#d8e0f0'); } } }
+  const pushT = (x, y, r) => { const d = dist(boat.x, boat.y, x, y); if (d < r) { const a = Math.atan2(boat.y - y, boat.x - x); if (Math.cos(boat.ang) * (x - boat.x) + Math.sin(boat.ang) * (y - boat.y) > d * 0.5) boat.speed *= 0.85; boat.x = x + Math.cos(a) * r; boat.y = y + Math.sin(a) * r; return true; } return false; };
+  for (const s of X3.stones) { if (Math.abs(boat.x - s[0]) > 50 || Math.abs(boat.y - s[1]) > 50) continue; if (pushT(s[0], s[1], s[2] + 13) && boat.inv <= 0 && Math.random() < 0.05) SFX.bump(); }
+  if (!S.flags.cove) for (const s of X3.coveStacks) pushT(s[0], s[1], s[2] + 14);
+  if (!S.flags.keel && !tideHigh()) { const D = X3.ruin, dd = dist(boat.x, boat.y, D.x, D.y); if (Math.abs(dd - D.R) < 24) { const a = Math.atan2(boat.y - D.y, boat.x - D.x), rr = dd > D.R ? D.R + 25 : D.R - 25; boat.x = D.x + Math.cos(a) * rr; boat.y = D.y + Math.sin(a) * rr; boat.speed *= 0.3; if (reefWarnT <= 0) { reefWarnT = 5; toast('A shallow reef rings the ruin. Cross at high tide, or with a keel made for shallows.', '#ffe8c0'); } } }
+  if (trailOn()) { const p = trailPt(X3.trail.n - 1); if (dist(boat.x, boat.y, p[0], p[1]) < 150 && !dialog) wakeFound(); }
+  if (!S.flags['seen:gullshoal'] && boat.y > 2700 && boat.x > -2600 && boat.x < -900) S.flags['seen:gullshoal'] = true;
+}
+function wakeFound() {
+  S.flags.wake = true; S.flags['seen:gullshoal'] = true; S.act = Math.max(S.act || 0, 4); SFX.chime(); autosave('wake', true); banner = { text: 'The Fisher\'s Tale', t: 3 };
+  say(['The last lantern bobs on the swell... then, one by one, all of them sink, their light fading into the deep.', 'Where they went down, the water turns pale and shallow. Gulls wheel and cry overhead. These must be the Gullweather Shoals.', 'Pip: "They were going somewhere, Wren. Further than this. I think they were a trail... a wake of lanterns."', 'Trail story 4 complete.'], '');
+}
+// ---------- sea: drawing ----------
+function drawBell(b) {
+  const sw = b.ringT ? Math.sin(b.ringT * 9) * 0.35 * Math.min(1, b.ringT) : Math.sin(time * 1.2 + b.x) * 0.05, bob = Math.sin(time * 1.6 + b.x) * 2, s = b.s, x = b.x, y = b.y + bob;
+  ctx.fillStyle = 'rgba(0,20,40,0.35)'; ctx.beginPath(); ctx.ellipse(x + 14 * s, b.y + 8, 34 * s, 12 * s, 0, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,' + (0.45 + 0.2 * Math.sin(time * 2 + b.x)) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(b.x, b.y + 4, 36 * s + Math.sin(time * 2) * 2, 13 * s, 0, 0, TAU); ctx.stroke();
+  ctx.fillStyle = '#5a3a22'; ctx.beginPath(); ctx.ellipse(x, y, 30 * s, 11 * s, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#8a6440'; ctx.beginPath(); ctx.ellipse(x, y - 2, 27 * s, 8 * s, 0, 0, TAU); ctx.fill();
+  ctx.strokeStyle = '#3a2414'; ctx.lineWidth = 1; for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(x + i * 9 * s, y - 9 * s); ctx.lineTo(x + i * 9 * s, y + 5 * s); ctx.stroke(); }
+  ctx.strokeStyle = '#4a3020'; ctx.lineWidth = 3.5 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - 18 * s, y - 2); ctx.lineTo(x - 14 * s, y - 52 * s); ctx.lineTo(x + 14 * s, y - 52 * s); ctx.lineTo(x + 18 * s, y - 2); ctx.stroke();
+  ctx.save(); ctx.translate(x, y - 50 * s); ctx.rotate(sw);
+  const gr = ctx.createLinearGradient(-12 * s, 0, 12 * s, 0); gr.addColorStop(0, b.col[2]); gr.addColorStop(0.4, b.col[0]); gr.addColorStop(1, b.col[1]);
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(-5 * s, 2); ctx.quadraticCurveTo(-7 * s, 10 * s, -12 * s, 26 * s); ctx.lineTo(12 * s, 26 * s); ctx.quadraticCurveTo(7 * s, 10 * s, 5 * s, 2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = b.col[2]; ctx.fillRect(-13 * s, 24 * s, 26 * s, 3.5 * s);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(-4 * s, 6 * s, 2.2 * s, 16 * s);
+  if (b.id !== 'deep' || S.flags.clapper || S.flags.bellFixed) { ctx.fillStyle = '#3a2a1a'; ctx.beginPath(); ctx.arc(Math.sin(-sw * 2) * 4 * s, 27 * s, 3 * s, 0, TAU); ctx.fill(); }
+  ctx.restore();
+  const lit = S.flags.bellFixed; ctx.fillStyle = lit ? '#ffd98a' : '#5a5a66'; ctx.fillRect(x - 3, y - 64 * s, 6, 8); if (lit) glow(ctx, x, y - 60 * s, 14, 'rgba(255,210,120,0.5)');
+  if (b.ringT) for (let k = 0; k < 3; k++) { const p = ((2.2 - b.ringT) * 0.9 + k * 0.33) % 1; ctx.strokeStyle = 'rgba(230,240,255,' + (1 - p) * 0.6 + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, b.y, 30 + p * 140, (30 + p * 140) * 0.45, 0, 0, TAU); ctx.stroke(); }
+}
+function drawStone(s) {
+  const x = s[0], y = s[1], r = s[2];
+  ctx.fillStyle = 'rgba(0,20,40,0.38)'; ctx.beginPath(); ctx.ellipse(x + 5, y + 5, r * 1.05, r * 0.68, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#4a4650'; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.7, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = s[3] < 0.5 ? '#8a8690' : '#7a7a84'; ctx.beginPath(); ctx.ellipse(x - r * 0.2, y - r * 0.22, r * 0.7, r * 0.42, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.beginPath(); ctx.ellipse(x - r * 0.35, y - r * 0.35, r * 0.25, r * 0.12, 0, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,' + (0.5 + 0.25 * Math.sin(time * 2.2 + s[3] * 9)) + ')'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.ellipse(x, y + 1, r + 4 + Math.sin(time * 2.4 + s[3] * 6) * 1.5, (r + 4) * 0.68, 0, 0, TAU); ctx.stroke();
+}
+function drawCurrent(c, cx, cy, vw, vh) {
+  const x0 = Math.max(c.x0, cx - 20), x1 = Math.min(c.x1, cx + vw + 20), y0 = Math.max(c.y0, cy - 20), y1 = Math.min(c.y1, cy + vh + 20);
+  if (x1 <= x0 || y1 <= y0) return;
+  ctx.fillStyle = c.main ? 'rgba(170,235,255,0.10)' : 'rgba(150,220,245,0.07)'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  const sp = Math.hypot(c.vx, c.vy), ux = c.vx / sp, uy = c.vy / sp, L = Math.abs(ux) > 0.5 ? c.x1 - c.x0 : c.y1 - c.y0, Wd = Math.abs(ux) > 0.5 ? c.y1 - c.y0 : c.x1 - c.x0;
+  const n = Math.min(26, Math.max(6, Math.round(L * Wd / 9000)));
+  ctx.lineCap = 'round'; ctx.lineWidth = 2;
+  for (let i = 0; i < n; i++) {
+    const along = (((i * 197 + time * sp) % L) + L) % L, across = 8 + ((i * 61) % Math.max(10, Wd - 16));
+    const px = Math.abs(ux) > 0.5 ? (ux > 0 ? c.x0 + along : c.x1 - along) : c.x0 + across, py = Math.abs(ux) > 0.5 ? c.y0 + across : (uy > 0 ? c.y0 + along : c.y1 - along);
+    if (px < cx - 40 || px > cx + vw + 40 || py < cy - 40 || py > cy + vh + 40) continue;
+    const fade = Math.min(1, along / 60, (L - along) / 60);
+    ctx.strokeStyle = 'rgba(235,250,255,' + 0.5 * fade + ')'; ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(px - ux * 14 + uy * 3, py - uy * 14 + ux * 3, px - ux * 30, py - uy * 30); ctx.stroke();
+  }
+}
+function drawGull(x, y, i, a) {
+  const f = Math.sin(time * 10 + i * 1.7);
+  ctx.fillStyle = 'rgba(0,20,40,' + 0.18 * a + ')'; ctx.beginPath(); ctx.ellipse(x + 10, y + 18, 4, 1.6, 0, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(250,250,255,' + a + ')'; ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - 7, y - 2 - f * 3); ctx.quadraticCurveTo(x - 3, y - 4, x, y); ctx.quadraticCurveTo(x + 3, y - 4, x + 7, y - 2 - f * 3); ctx.stroke();
+}
+function drawSeaExp3(cx, cy, vw, vh) {
+  if (!farOpen()) return;
+  const tv = tideV(), eLow = clamp((-tv - 0.1) / 0.4, 0, 1), eReef = clamp((0.42 - tv) / 0.32, 0, 1);
+  for (const c of X3.currents) drawCurrent(c, cx, cy, vw, vh);
+  const R = X3.ruin;
+  if (inView(R.x, R.y, R.R + 40, cx, cy, vw, vh)) {
+    for (const b of X3.ruinBlobs) drawReefBlob(b, eReef);
+    ctx.fillStyle = 'rgba(120,220,210,' + (0.18 + 0.1 * (1 - eLow)) + ')'; ctx.beginPath(); ctx.ellipse(R.x, R.y, 110, 80, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.25 + 0.75 * eLow;
+    ctx.fillStyle = '#7a7468'; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, px = R.x + Math.cos(a) * 70, py = R.y + Math.sin(a) * 45; ctx.fillRect(px - 9, py - 6, 18, 12); }
+    ctx.fillStyle = 'rgba(0,20,30,0.35)'; ctx.fillRect(R.x - 26, R.y - 16, 56, 38);
+    ctx.fillStyle = '#9a9488'; ctx.fillRect(R.x - 30, R.y - 20, 56, 36); ctx.fillStyle = '#6a645a'; ctx.fillRect(R.x - 30, R.y + 10, 56, 6);
+    for (const k of [[-40, -10], [36, 8], [-6, -34]]) { ctx.fillStyle = 'rgba(0,20,30,0.35)'; ctx.fillRect(R.x + k[0] + 3, R.y + k[1] + 3, 10, 24 * eLow + 4); ctx.fillStyle = '#b0a898'; ctx.fillRect(R.x + k[0], R.y + k[1] - 24 * eLow, 10, 24 * eLow + 4); ctx.fillStyle = '#d0c8b8'; ctx.fillRect(R.x + k[0] - 2, R.y + k[1] - 24 * eLow - 3, 14, 4); }
+    R.stones.forEach((s, i) => { const x = R.x + s[0], y = R.y + s[1], on = anchors.includes(i); ctx.fillStyle = 'rgba(0,20,30,0.4)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 3, 15, 10, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#8a8478'; ctx.beginPath(); ctx.ellipse(x, y, 15, 10, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = on ? '#e8d8ff' : (S.flags.clapper ? '#6a6458' : 'rgba(190,160,255,' + (0.5 + 0.4 * Math.sin(time * 3 + i)) + ')'); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x, y - 5); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 5); ctx.closePath(); ctx.stroke(); if (on) { glow(ctx, x, y, 22, 'rgba(200,170,255,0.5)'); ctx.strokeStyle = '#5a5050'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 6, y - 30); ctx.stroke(); } });
+    if (chestRiseT > 0) { const k = 1 - chestRiseT / 3; ctx.fillStyle = '#6a4a2a'; ctx.fillRect(R.x - 12, R.y - 10 - k * 14, 24, 16); glow(ctx, R.x, R.y - 6 - k * 14, 30, 'rgba(255,230,150,' + (0.6 * (1 - k)) + ')'); }
+    ctx.globalAlpha = 1;
+  }
+  for (const s of X3.stones) if (inView(s[0], s[1], 30, cx, cy, vw, vh)) drawStone(s);
+  const w = X3.wreck; if (inView(w.x, w.y, 90, cx, cy, vw, vh)) { ctx.save(); ctx.translate(w.x, w.y); ctx.rotate(-0.4); ctx.fillStyle = 'rgba(0,20,30,0.4)'; ctx.beginPath(); ctx.ellipse(6, 7, 60, 20, 0, 0, TAU); ctx.fill(); const g2 = ctx.createLinearGradient(0, -20, 0, 20); g2.addColorStop(0, '#7a5434'); g2.addColorStop(1, '#2e1e12'); ctx.fillStyle = g2; ctx.beginPath(); ctx.moveTo(-58, -4); ctx.quadraticCurveTo(-46, -20, 8, -18); ctx.quadraticCurveTo(50, -14, 62, 0); ctx.quadraticCurveTo(50, 16, 8, 18); ctx.quadraticCurveTo(-46, 20, -58, 4); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#8a6440'; ctx.beginPath(); ctx.ellipse(0, -1, 42, 10, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = '#3a2414'; ctx.lineWidth = 2; for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(i * 12, -12); ctx.lineTo(i * 12 + 2, 11); ctx.stroke(); } ctx.strokeStyle = '#4a3020'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(24, -48); ctx.stroke(); ctx.fillStyle = 'rgba(230,220,200,0.8)'; ctx.beginPath(); ctx.moveTo(24, -46); ctx.lineTo(44, -36); ctx.lineTo(20, -26); ctx.closePath(); ctx.fill(); if (!S.flags.shoalWreck) sparkle(ctx, -24, -2, 4 + Math.sin(time * 5) * 2, 0.9); ctx.restore(); }
+  for (const b of X3.bells) if (inView(b.x, b.y - 40, 120, cx, cy, vw, vh)) drawBell(b);
+  if (bellEcho) { const f = bellEcho.from, t = bellEcho.to, a = Math.atan2(t.y - f.y, t.x - f.x), D = dist(f.x, f.y, t.x, t.y); for (let k = 0; k < 6; k++) { const p = ((7 - bellEcho.t) * 0.35 + k / 6) % 1, d = 40 + p * Math.min(D, 900), x = f.x + Math.cos(a) * d, y = f.y + Math.sin(a) * d; if (!inView(x, y, 60, cx, cy, vw, vh)) continue; ctx.strokeStyle = 'rgba(230,240,255,' + (1 - p) * 0.75 + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x - Math.cos(a) * 30, y - Math.sin(a) * 30, 34, a - 0.6, a + 0.6); ctx.stroke(); } }
+  if (!S.flags.cove || coveT > 0) { const C = X3.cove, k = S.flags.cove ? coveT / 2.5 : 1; if (inView(C.x, C.y, C.R + 80, cx, cy, vw, vh)) for (const s of X3.coveStacks) { ctx.globalAlpha = k; drawStack(ctx, [s[0], s[1] + (1 - k) * 20, s[2], s[3] * k]); ctx.globalAlpha = 1; if (coveT > 0 && Math.random() < 0.3) part({ x: s[0] + rnd(-20, 20), y: s[1], z: 0, vz: rnd(30, 60), g: 80, life: 0.8, max: 0.8, size: rnd(2, 4), col: '#e8f8ff', type: 'dot' }); } }
+  for (const b of X3.bottles) if (!S.flags['bottle:' + b.id] && inView(b.x, b.y, 40, cx, cy, vw, vh)) drawBottle(b);
+  for (const s of squalls()) { if (!inView(s[0], s[1], s[2] + 60, cx, cy, vw, vh)) continue; ctx.globalAlpha = 0.5; ctx.drawImage(lightSpr('20,26,44'), s[0] - s[2] * 1.2, s[1] - s[2] * 1.2, s[2] * 2.4, s[2] * 2.4); ctx.globalAlpha = 1; ctx.strokeStyle = 'rgba(200,215,240,0.35)'; ctx.lineWidth = 1.3; for (let i = 0; i < 30; i++) { const rx = s[0] + (hash2(i, 1, 9) - 0.5) * s[2] * 1.6, ry = s[1] + (((hash2(i, 2, 9) * s[2] * 2 + time * 260) % (s[2] * 1.6)) - s[2] * 0.8); ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 5, ry + 14); ctx.stroke(); } if (squallFlash > 0) { ctx.globalAlpha = squallFlash * 2; ctx.drawImage(lightSpr('230,235,255'), s[0] - s[2], s[1] - s[2], s[2] * 2, s[2] * 2); ctx.globalAlpha = 1; } }
+  const day = 1 - nightK();
+  if (day > 0.1) X3.flocks.forEach((f, fi) => { if (!inView(f[0], f[1], f[2] + 40, cx, cy, vw, vh)) return; for (let i = 0; i < 7; i++) { const a = time * (0.7 + fi * 0.05) + i * 0.9, rr = f[2] + i * 6; drawGull(f[0] + Math.cos(a) * rr, f[1] + Math.sin(a) * rr * 0.6 - 30, i + fi * 7, day); } });
+  if (trailOn()) { const n = nightK(); for (let i = 0; i < X3.trail.n; i++) { const p = trailPt(i); if (!inView(p[0], p[1], 40, cx, cy, vw, vh)) continue; ctx.globalAlpha = n; ctx.fillStyle = 'rgba(0,10,20,0.3)'; ctx.beginPath(); ctx.ellipse(p[0] + 2, p[1] + 6, 9, 3.5, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff4d8'; ctx.fillRect(p[0] - 5, p[1] - 13, 10, 13); ctx.fillStyle = '#7a6a5a'; ctx.fillRect(p[0] - 6, p[1] - 14, 12, 2.5); ctx.fillRect(p[0] - 6, p[1] - 1, 12, 2.5); ctx.strokeStyle = 'rgba(255,240,200,0.4)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(p[0], p[1] + 2, 12 + Math.sin(time * 2 + i) * 2, 4, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; } }
+  if (S.flags.starChart && !S.flags.islet) { const n = nightK(); if (n > 0.2) { const K = X3.kite; if (inView(K.x, K.y, 260, cx, cy, vw, vh)) for (let i = 0; i < K.stars.length; i++) { const s = K.stars[i], x = K.x + s[0], y = K.y + s[1] + Math.sin(time * 1.3 + i) * 1.5, tw = 0.7 + 0.3 * Math.sin(time * 3 + i * 2); ctx.globalAlpha = n; sparkle(ctx, x, y, 6 * tw, 1); ctx.strokeStyle = 'rgba(220,230,255,0.25)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x, y + 14 + Math.sin(time * 2 + i) * 3); ctx.stroke(); ctx.globalAlpha = 1; } } }
+  if (S.flags.keel && (boat.speed > 30)) { const bx = boat.x - Math.cos(boat.ang) * 10, by = boat.y - Math.sin(boat.ang) * 10; ctx.strokeStyle = 'rgba(255,210,140,0.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx - Math.cos(boat.ang) * 26, by - Math.sin(boat.ang) * 26); ctx.stroke(); }
+}
+function expLights3(add) {
+  if (!farOpen()) return;
+  if (S.flags.bellFixed) for (const b of X3.bells) add(b.x, b.y - 62 * b.s, 70, '255,210,130', 0.5);
+  if (trailOn()) for (let i = 0; i < X3.trail.n; i++) { const p = trailPt(i); add(p[0], p[1] - 6, 60, '255,240,200', 0.6); }
+  if (S.flags.starChart && !S.flags.islet) for (const s of X3.kite.stars) add(X3.kite.x + s[0], X3.kite.y + s[1], 40, '210,225,255', 0.5);
+  const R = X3.ruin; anchors.forEach(i => add(R.x + R.stones[i][0], R.y + R.stones[i][1], 50, '200,170,255', 0.5));
+}
+function expIslandGfx3(isl, g, items, r, placeTrees) {
+  if (isl.kind === 'shoal') { placeTrees(5, true, 0.25, 0.6); g.fillStyle = 'rgba(255,255,255,0.7)'; for (let i = 0; i < 18; i++) { const a = r() * TAU, d = isl.r * (0.3 + r() * 0.45); g.beginPath(); g.ellipse(Math.cos(a) * d, Math.sin(a) * d, 3, 2, 0, 0, TAU); g.fill(); } }
+  else if (isl.kind === 'cove') { g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(0, 6, isl.r * 0.42, isl.r * 0.3, 0, 0, TAU); g.fill(); g.fillStyle = '#3ab8c8'; g.beginPath(); g.ellipse(0, 4, isl.r * 0.38, isl.r * 0.26, 0, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(-8, 0, isl.r * 0.15, isl.r * 0.05, 0, 0, TAU); g.fill(); for (let i = 0; i < 10; i++) { const a = r() * TAU, d = isl.r * 0.75; items.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, s: SPR.rock[i % 2], sc: 0.75 }); } placeTrees(4, true, 0.55, 0.7); }
+  else if (isl.kind === 'islet') { items.push({ x: 4, y: -4, s: SPR.palm[0], sc: 0.7 }); g.fillStyle = 'rgba(220,230,255,0.6)'; for (let i = 0; i < 14; i++) { const a = r() * TAU, d = isl.r * r() * 0.6; g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, 1.4, 0, TAU); g.fill(); } }
+}
+function drawSeaMapExp3(r) {
+  const P = (x, y) => [r.x + x * r.sc, r.y + y * r.sc];
+  for (const b of X3.bells) { const p = P(b.x, b.y); ctx.fillStyle = S.flags.bellFixed ? '#e8b050' : '#8a7a6a'; ctx.beginPath(); ctx.moveTo(p[0] - 3, p[1] + 3); ctx.lineTo(p[0] - 2, p[1] - 3); ctx.lineTo(p[0] + 2, p[1] - 3); ctx.lineTo(p[0] + 3, p[1] + 3); ctx.closePath(); ctx.fill(); }
+  { const p = P(X3.ruin.x, X3.ruin.y); ctx.strokeStyle = '#6a5a4a'; ctx.lineWidth = 1.2; ctx.setLineDash([2, 2]); ctx.beginPath(); ctx.arc(p[0], p[1], X3.ruin.R * r.sc, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
+  if (S.flags['seen:gullshoal']) {
+    ctx.strokeStyle = 'rgba(230,250,255,0.85)'; ctx.lineWidth = 1.2; for (const c of X3.currents) { const a = P((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2), sp = Math.hypot(c.vx, c.vy), ux = c.vx / sp, uy = c.vy / sp; ctx.beginPath(); ctx.moveTo(a[0] - ux * 6, a[1] - uy * 6); ctx.lineTo(a[0] + ux * 6, a[1] + uy * 6); ctx.lineTo(a[0] + ux * 3 - uy * 3, a[1] + uy * 3 + ux * 3); ctx.stroke(); }
+    ctx.fillStyle = '#4a4650'; for (let i = 0; i < X3.stones.length; i += 3) { const p = P(X3.stones[i][0], X3.stones[i][1]); ctx.fillRect(p[0] - 1, p[1] - 1, 2, 2); }
+  }
+  ctx.font = FONT(700, 11); ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(40,24,8,0.85)'; ctx.fillText('Trail stories ' + trailDone() + ' / 8', r.fx + r.fw - 6, r.y + 28);
+}
+function drawLandExp3() {
+  if (!A || !A.def.gulls) return;
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  for (let i = 0; i < 8; i++) { const a = time * 0.6 + i * 0.8, x = W * 0.5 + Math.cos(a) * (W * 0.3 + i * 8), y = H * 0.35 + Math.sin(a) * H * 0.18; drawGull(x, y, i, 0.9); }
+  ctx.restore();
 }
 
 // ===================== UPDATE: AREA =====================
@@ -2419,8 +2746,8 @@ function updateSea(dt) {
   boat.speed = lerp(boat.speed, thrust ? 135 : 0, Math.min(1, dt * (thrust ? 1.6 : 2.5)));
   const nx = boat.x + Math.cos(boat.ang) * boat.speed * dt, ny = boat.y + Math.sin(boat.ang) * boat.speed * dt;
   boat.x = clamp(nx, seaX0() + 40, SEA.w - 40); boat.y = clamp(ny, 40, SEA.h - 40);
-  for (const isl of SEA.islands) { const d = dist(boat.x, boat.y, isl.x, isl.y), min = isl.r * 0.92; if (d < min) { const a = Math.atan2(boat.y - isl.y, boat.x - isl.x); boat.x = isl.x + Math.cos(a) * min; boat.y = isl.y + Math.sin(a) * min; boat.speed *= 0.5; } }
-  updateSeaExp(dt); updateSeaExp2(dt);
+  for (const isl of SEA.islands) { if (islHidden(isl)) continue; const d = dist(boat.x, boat.y, isl.x, isl.y), min = isl.r * 0.92; if (d < min) { const a = Math.atan2(boat.y - isl.y, boat.x - isl.x); boat.x = isl.x + Math.cos(a) * min; boat.y = isl.y + Math.sin(a) * min; boat.speed *= 0.5; } }
+  updateSeaExp(dt); updateSeaExp2(dt); updateSeaExp3(dt);
   for (const r of SEA.rocks) { const d = dist(boat.x, boat.y, r[0], r[1]); if (d < r[2] + 14) { const a = Math.atan2(boat.y - r[1], boat.x - r[0]); boat.x = r[0] + Math.cos(a) * (r[2] + 15); boat.y = r[1] + Math.sin(a) * (r[2] + 15); if (boat.inv <= 0) seaHurt(r[0], r[1], 'You scraped a rock!'); } }
   SEA.fish.forEach((f, i) => { const a = time * 0.5 + i * 2, fx = f[0] + Math.cos(a) * f[2], fy = f[1] + Math.sin(a * 1.3) * f[2] * 0.6; if (dist(boat.x, boat.y, fx, fy) < 22 && boat.inv <= 0) seaHurt(fx, fy, 'A spinefish rammed the boat!'); });
   if (boat.speed > 20 && Math.random() < dt * 30) { const bx = boat.x - Math.cos(boat.ang) * 22, by = boat.y - Math.sin(boat.ang) * 22; const pa = boat.ang + Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1); const l = rnd(0.8, 1.6); part({ x: bx + rnd(-3, 3), y: by + rnd(-3, 3), vx: Math.cos(pa) * rnd(10, 25), vy: Math.sin(pa) * rnd(10, 25), life: l, max: l, size: rnd(2, 4), col: '#fff', type: 'foam' }); }
@@ -2438,7 +2765,7 @@ function seaHurt(x, y, msg) {
 }
 function nearDock() {
   let best = null;
-  for (const isl of SEA.islands) { const d = dist(boat.x, boat.y, isl.x, isl.y); if (d < isl.r + 120 && (!best || d < best.d)) best = { isl, d }; }
+  for (const isl of SEA.islands) { if (islHidden(isl) || isl.nodock) continue; const d = dist(boat.x, boat.y, isl.x, isl.y); if (d < isl.r + 120 && (!best || d < best.d)) best = { isl, d }; }
   return best && best.isl;
 }
 function dock(isl) {
@@ -2868,7 +3195,7 @@ function buildSeaGfx() {
     for (const [k, a] of [[125, 0.07], [95, 0.09], [70, 0.12], [48, 0.16], [28, 0.22], [12, 0.3]]) { g.fillStyle = 'rgba(120,235,220,' + a + ')'; polyPath(g, islandPoly(isl, 1 + k / isl.r)); g.fill(); }
     const r = seeded(isl.seed * 77);
     if (isl.kind === 'coral') for (let i = 0; i < 70; i++) { const a = r() * TAU, d = isl.r * (1.08 + r() * 0.45); g.fillStyle = ['rgba(255,120,150,0.55)', 'rgba(255,170,90,0.5)', 'rgba(200,120,255,0.45)'][i % 3]; g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, 2 + r() * 5, 0, TAU); g.fill(); }
-    const ash = isl.kind === 'ashen' || isl.kind === 'cinder', gs = isl.kind === 'dusk' ? 0.52 : isl.kind === 'cairn' ? 0.66 : 0.74;
+    const ash = isl.kind === 'ashen' || isl.kind === 'cinder', gs = isl.kind === 'shoal' ? 0.42 : isl.kind === 'islet' ? 0.3 : isl.kind === 'cove' ? 0.62 : isl.kind === 'dusk' ? 0.52 : isl.kind === 'cairn' ? 0.66 : 0.74;
     g.fillStyle = ash ? '#2a2422' : '#b8a070'; polyPath(g, islandPoly(isl, 1.0)); g.fill();
     g.fillStyle = pat(ash ? 'ashen' : 'sand'); polyPath(g, islandPoly(isl, 0.965)); g.fill();
     g.save(); polyPath(g, islandPoly(isl, 0.965)); g.clip(); g.strokeStyle = ash ? 'rgba(0,0,0,0.4)' : 'rgba(120,90,40,0.35)'; g.lineWidth = 8; polyPath(g, islandPoly(isl, 0.975)); g.stroke(); g.restore();
@@ -2939,6 +3266,7 @@ function renderSeaWorld(cx, cy, z, opts) {
   waterLayers(cx, cy, vw, vh, 0.75, 1.1, true);
   for (let i = 0; i < 6; i++) { const x = ((i * 523 + time * 14) % (SEA.w + 900)) - 450, y = (i * 911) % SEA.h; if (x > cx - 300 && x < cx + vw + 300 && y > cy - 200 && y < cy + vh + 200) { ctx.globalAlpha = 0.2; ctx.drawImage(TEX.shadow, x - 220, y - 120, 440, 240); ctx.globalAlpha = 1; } }
   SEA.islands.forEach((isl, i) => {
+    if (islHidden(isl)) return;
     const ig = seaGfx.islands[isl.id], hs = ig.size / 2;
     if (isl.x + hs < cx || isl.x - hs > cx + vw || isl.y + hs < cy || isl.y - hs > cy + vh) return;
     ctx.save(); ctx.translate(isl.x, isl.y);
@@ -2954,6 +3282,7 @@ function renderSeaWorld(cx, cy, z, opts) {
   if (!opts.noFish) SEA.fish.forEach((f, i) => { const a = time * 0.5 + i * 2, x = f[0] + Math.cos(a) * f[2], y = f[1] + Math.sin(a * 1.3) * f[2] * 0.6; if (x < cx - 40 || x > cx + vw + 40 || y < cy - 40 || y > cy + vh + 40) return; const dx = -Math.sin(a) * f[2], dy = Math.cos(a * 1.3) * 1.3 * f[2] * 0.6; drawSpinefish(ctx, x, y, Math.atan2(dy, dx), Math.sin(time * 2 + i * 1.7)); });
   drawSeaExp(cx, cy, vw, vh);
   drawSeaExp2(cx, cy, vw, vh);
+  drawSeaExp3(cx, cy, vw, vh);
 }
 function renderSea() {
   const z = seaZoom();
@@ -3131,17 +3460,17 @@ function advanceDialog() {
 let mapTool = 'red', mapStroke = null;
 function mapKey() { return scene === 'sea' ? 'sea' : A.id; }
 function mapSrc() { return scene === 'sea' ? { w: SEA.w - seaX0(), h: SEA.h, x0: seaX0() } : { w: A.w * T, h: A.h * T, x0: 0 }; }
-function mapRect() { const src = mapSrc(), top = 64, bot = 76, aw = W - 24, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc, fx = (W - w) / 2; return { x: fx - src.x0 * sc, y: top + (ah - h) / 2, w: w + src.x0 * sc, h, sc, fx, fw: w }; }
+function mapRect() { const src = mapSrc(), top = 64, bot = 76, aw = W - 24, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc, fx = (W - w) / 2; return { x: fx - src.x0 * sc, y: top + (ah - h) / 2, w: w + src.x0 * sc, h: scene === 'sea' ? Math.min(h, 2600 * sc) : h, fh: h, sc, fx, fw: w }; }
 function mapTools() { const ids = [['red', 'Red ink'], ['blue', 'Blue ink'], ['erase', 'Eraser'], ['clear', 'Clear'], ['items', 'Items'], ['music', S.music ? 'Music On' : 'Music Off'], ['save', 'Save'], ['close', 'Close']]; const bw = Math.min(84, (W - 24) / ids.length - 6); return ids.map((t, i) => ({ id: t[0], label: t[1], x: W / 2 + (i - (ids.length - 1) / 2) * (bw + 6), y: H - 40 - (touchUI ? safe.b : 0), w: bw, h: 34 })); }
 function drawMapOverlay() {
   ctx.fillStyle = 'rgba(6,6,16,0.82)'; ctx.fillRect(0, 0, W, H);
   const r = mapRect();
   ctx.font = FONT(700, 18); ctx.textAlign = 'center'; ctx.fillStyle = '#ffe8b0'; ctx.fillText(scene === 'sea' ? seaChartTitle() : A.def.name, W / 2, 40);
   ctx.font = FONT(500, 12); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillText('Draw notes with your finger. They\'re saved for this area.', W / 2, 56);
-  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 16; ctx.fillStyle = '#e8d8b0'; ctx.fillRect(r.fx - 8, r.y - 8, r.fw + 16, r.h + 16); ctx.restore();
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 16; ctx.fillStyle = '#e8d8b0'; ctx.fillRect(r.fx - 8, r.y - 8, r.fw + 16, r.fh + 16); ctx.restore();
   ctx.imageSmoothingEnabled = scene === 'sea';
   if (scene === 'sea') {
-    const gr = ctx.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h); gr.addColorStop(0, '#5a9ac8'); gr.addColorStop(1, '#3a70a8'); ctx.fillStyle = gr; ctx.fillRect(r.fx, r.y, r.fw, r.h);
+    const gr = ctx.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h); gr.addColorStop(0, '#5a9ac8'); gr.addColorStop(1, '#3a70a8'); ctx.fillStyle = gr; ctx.fillRect(r.fx, r.y, r.fw, r.fh);
     for (const isl of SEA.islands) { if (!islandOnChart(isl)) continue; const known = !isl.need || S.flags[isl.need]; ctx.fillStyle = known ? (isl.kind === 'ashen' || isl.kind === 'cinder' ? '#6a5a54' : '#e8d49a') : 'rgba(230,220,180,0.4)'; ctx.beginPath(); ctx.save(); ctx.translate(r.x + isl.x * r.sc, r.y + isl.y * r.sc); ctx.scale(r.sc, r.sc); polyPath(ctx, seaGfx.islands[isl.id].poly); ctx.restore(); ctx.fill(); if (known && isl.kind !== 'ashen' && isl.kind !== 'cinder') { ctx.fillStyle = '#7ab854'; ctx.beginPath(); ctx.arc(r.x + isl.x * r.sc, r.y + isl.y * r.sc, isl.r * r.sc * 0.6, 0, TAU); ctx.fill(); } ctx.font = FONT(700, 11); ctx.fillStyle = '#1a2a3a'; ctx.fillText(known ? isl.name : '???', r.x + isl.x * r.sc, r.y + (isl.y + isl.r) * r.sc + 13); }
     drawSeaMapExp(r); drawSeaMapExp2(r);
     for (const k of SEA.rocks) { ctx.fillStyle = '#4a4a50'; ctx.beginPath(); ctx.arc(r.x + k[0] * r.sc, r.y + k[1] * r.sc, Math.max(2, k[2] * r.sc), 0, TAU); ctx.fill(); }
@@ -3808,7 +4137,7 @@ function render() {
   else if (scene === 'ending') renderEnding();
   drawTouchControls();
   try { drawItemRing(); } catch (e) { window.__ringErr = String(e && e.stack || e); }
-  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
+  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools, X3, trailDone, get anchors() { return anchors; } }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
   try { drawGpHint(); } catch (e) {}
   if (fatalErr) drawFatal();
   try { drawGpDebug(); } catch (e) {}
