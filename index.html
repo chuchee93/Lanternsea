@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="exp7-2026-12-16">
+<meta name="lanternsea-build" content="exp8-2026-12-16">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "exp7-2026-12-16";
+  var BUILD = "exp8-2026-12-16";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -1093,7 +1093,7 @@ function solid(tx, ty) {
   if (!A || tx < 0 || ty < 0 || tx >= A.w || ty >= A.h) return true;
   const c = A.tiles[ty][tx];
   if (A.occ[ty * A.w + tx]) return true;
-  if (A.def.cis || A.def.spire || c === 'v' || c === '^' || c === 'H') { const r4 = expSolid4(c, tx, ty); if (r4 !== undefined) return r4; }
+  if (A.def.cis || A.def.spire || A.def.hw8 || c === 'v' || c === '^' || c === 'H') { const r4 = expSolid4(c, tx, ty); if (r4 !== undefined) return r4; }
   switch (c) {
     case '~': case '#': case 'T': case 'P': case 'R': case 'S': return true;
     case 'g': return !A.cut.has(tx + ',' + ty);
@@ -1211,6 +1211,7 @@ function hitArea(x, y, rad, ang, half, dmg, src) {
   for (const e of ents) {
     if (e.t === 'enemy' && e.hp > 0 && inArc(x, y, e.x, e.y - 8, rad + e.r, ang, half)) damageEnemy(e, dmg, x, y);
     else if (e.t === 'boss' && e.hp > 0 && e.state !== 'sleep' && inArc(x, y, e.x, e.y - 14, rad + e.r, ang, half)) hitBoss(e, dmg, src);
+    else if (e.s8) hit8(e, dmg, x, y, rad, ang, half);
     else if (e.t === 'maw') mawHit(e, dmg, x, y, rad, ang, half);
     else if (e.t === 'roc') rocHit(e, dmg, x, y, rad, ang, half);
     else if (e.t === 'wprime' || e.t === 'wshade') wpHit(e, dmg, x, y, rad, ang, half);
@@ -1223,6 +1224,7 @@ function hitArea(x, y, rad, ang, half, dmg, src) {
     if (c === 'g' && !A.cut.has(tx + ',' + ty)) cutBush(tx, ty);
     if (c === 'S' && src !== 'bomb') hitSwitch(tx, ty);
   }
+  if (A && A.def.hw8) hitPuddle8(x, y, rad, ang, half);
 }
 function cutBush(tx, ty) {
   A.cut.add(tx + ',' + ty); const x = tc(tx), y = tc(ty);
@@ -1247,6 +1249,7 @@ function hurtHero(n, sx, sy) {
   if (S.hearts <= 0) die();
 }
 function die() {
+  if (bossRetry8()) return;
   hero.inv = 99;
   say(['Wren collapses...', 'Pip: "Up you get! I patched you up. Let\'s try again!"'], '', () => {
     S.hearts = S.maxHearts;
@@ -1306,6 +1309,7 @@ function updateDisc(dt) {
     if (d.hit.has(e)) continue;
     if (e.t === 'enemy' && e.hp > 0 && dist(d.x, d.y, e.x, e.y - 8) < e.r + 8) { d.hit.add(e); e.stun = 2.5; damageEnemy(e, 1, d.x, d.y); }
     if (e.t === 'roc') rocDisc(e, d);
+    if (e.s8) disc8(e, d);
     if (e.t === 'boss' && e.hp > 0 && e.state !== 'sleep' && dist(d.x, d.y, e.x, e.y - 14) < e.r + 8) { d.hit.add(e); if (e.state !== 'stun') { e.state = 'stun'; e.stun = 3.2; SFX.hit(); burst(e.x, e.y - 20, 12, '#fff', 120, 'spark'); toast('Old Pincher is flipped! Strike now!', '#ffd'); } d.state = 'back'; }
     if (e.t === 'guard' && dist(d.x, d.y, e.x, e.y - 16) < 18) { d.hit.add(e); SFX.clink(); d.state = 'back'; }
   }
@@ -2640,7 +2644,7 @@ function expObjective4() {
   return expObjective5();
 }
 function expTalk4(n) {
-  if (expTalk7(n) || expTalk6(n) || expTalk5(n)) return true;
+  if (expTalk8(n) || expTalk7(n) || expTalk6(n) || expTalk5(n)) return true;
   if (n.talk === 'tamsin' && S.flags.lens) {
     if (!S.flags.maw) say(['Is that... the Tideglass Lens? Father swore it was real.', 'Something big lives at the bottom of the Tidewell. Be careful down there, Wren.'], 'Tamsin');
     else say(['You beat the thing in the Tidewell? And you heard Sorrel? Then the Lens matters more than ever.', 'The tide\'s turn is when a moving ship slows. Watch the Lens and you will know the moment.', 'Next is the Beacon Spire. Rest first. The sea will keep.'], 'Tamsin');
@@ -2651,6 +2655,7 @@ function expTalk4(n) {
 // ---------- tile rules ----------
 function expSolid4(c, tx, ty) {
   { const r6 = expSolid6(c, tx, ty); if (r6 !== undefined) return r6; }
+  if (A.def.hw8) { const r8 = expSolid8(c, tx, ty); if (r8 !== undefined) return r8; }
   if (A.def.spire) return expSolid5(c, tx, ty);
   if (c === '^' && A.id === 'highcairn') return !spireOpen();
   if (A.def.cis) {
@@ -2666,7 +2671,7 @@ function expSolid4(c, tx, ty) {
 }
 // ---------- area load ----------
 function expAfterLoad4(id) {
-  expAfterLoad5(id); expAfterLoad6(id); expAfterLoad7(id);
+  expAfterLoad5(id); expAfterLoad6(id); expAfterLoad7(id); expAfterLoad8(id);
   if (id === 'duskwater') {
     const sg = ents.find((e) => e.t === 'sign' && e.tx === 13 && e.ty === 7);
     if (sg) sg.text = !S.flags.tidewell ? ['A stone stair spirals down into a sinkhole full of dark, churning sea water.', 'Words are carved over the arch: TIDEWELL.', 'Far below, something heavy shifts with the tide.']
@@ -2793,6 +2798,7 @@ function drawCisBasins(tx0, tx1, ty0, ty1) {
 }
 // ---------- ground-level details (after the land layer) ----------
 function expGround4(tx0, tx1, ty0, ty1) {
+  expGround8(tx0, tx1, ty0, ty1);
   expGround5(tx0, tx1, ty0, ty1); expGround6(tx0, tx1, ty0, ty1);
   if (A.id === 'duskwater') drawTidewellStair();
   if (!A.def.cis) return;
@@ -2892,6 +2898,7 @@ function drawWheel(tx, ty) {
 }
 function drawEnt4(e) {
   if (e.s5) { drawEnt5(e); return; }
+  if (e.s8) { drawEnt8(e); return; }
   if (e.s7) { drawEnt7(e); return; }
   if (e.s6) { drawEnt6(e); return; }
   if (e.t === 'maw') drawMaw(e);
@@ -3022,6 +3029,7 @@ function cisEvac(o, quiet) {
   return true;
 }
 function expUpdate4(dt, busy) {
+  update8(dt, busy);
   expUpdate5(dt, busy); sightK = clamp(sightK + (sightOn ? dt : -dt) * 3, 0, 1); ht6MsgT = Math.max(0, ht6MsgT - dt);
   cisGateT = Math.max(0, cisGateT - dt); mawMsgT = Math.max(0, mawMsgT - dt); cisSweptT = Math.max(0, cisSweptT - dt);
   lensK = clamp(lensK + (lensOn ? dt : -dt) * 3, 0, 1);
@@ -3049,6 +3057,7 @@ function expUpdate4(dt, busy) {
 }
 function updateEnt4(e, dt, busy) {
   if (e.s5) { updateEnt5(e, dt, busy); return; }
+  if (e.s8) { updateEnt8(e, dt, busy); return; }
   if (e.s7) { updateEnt7(e, dt, busy); return; }
   if (e.s6) { updateEnt6(e, dt, busy); return; }
   if (e.t === 'maw') { if (!busy) updateMaw(e, dt); return; }
@@ -3157,6 +3166,7 @@ function mawDefeated(e) {
   award('heart', () => { toast('A moonpool glows where the Maw fell. Listen to it.', '#d8d0ff'); });
 }
 function expNear4(bd) {
+  if (A.def.hw8) { const n8 = expNear8(bd); if (n8 || !A.def.spire) return n8; }
   if (A.def.spire) return expNear5(bd);
   if (A.def.ht6) return expNear6(bd);
   if (A.def.wick7) return expNear7(bd);
@@ -3170,6 +3180,7 @@ function expNear4(bd) {
 function expInteract4(it) {
   if (it.x5) { expInteract5(it); return; }
   if (it.x6) { expInteract6(it); return; }
+  if (it.x8) { expInteract8(it); return; }
   if (it.x7) { expInteract7(it); return; }
   if (it.x4 === 'wheel') { const a = Math.atan2(tc(it.ty) - hero.y, tc(it.tx) - hero.x); hero.fx = Math.cos(a); hero.fy = Math.sin(a); turnWheel(it.tx, it.ty); }
   else if (it.x4 === 'pool') sorrelPool();
@@ -3305,7 +3316,7 @@ function toggleLens() {
 }
 // ---------- at sea: reef channels and sunken caches ----------
 function drawSeaExp4(cx, cy, vw, vh) {
-  drawSeaExp5(cx, cy, vw, vh); drawSeaExp6(cx, cy, vw, vh); drawSeaExp7(cx, cy, vw, vh);
+  drawSeaExp5(cx, cy, vw, vh); drawSeaExp6(cx, cy, vw, vh); drawSeaExp7(cx, cy, vw, vh); drawSeaExp8(cx, cy, vw, vh);
   if (lensK <= 0.01 || !farOpen()) return;
   const safeC = S.flags.keel || tideHigh(), col = safeC ? 'rgba(90,240,210,' : 'rgba(255,90,90,';
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -3807,7 +3818,7 @@ function drawLandExp5() {
 }
 // ---------- the sea: the Second Flame's beam, the gale ring, squall-proof sailing ----------
 function galeUpdate(dt) {
-  seaUpdate6(dt); seaUpdate7(dt);
+  seaUpdate6(dt); seaUpdate7(dt); seaUpdate8(dt);
   galeWarnT = Math.max(0, galeWarnT - dt); gustSailT = Math.max(0, gustSailT - dt);
   const d = dist(boat.x, boat.y, GALE.x, GALE.y);
   if (d < GALE.r + 20) {
@@ -4431,7 +4442,7 @@ function expObjective7() {
   if (!f.hull) return 'Bring the storm-iron to Iven in Brinewick.';
   const m = hushMissing(); if (m.length) return 'Before the storm wall you still need: ' + m.join(', ') + '.';
   if (!f.hushReach) return 'Cross the storm wall with the Storm Hull. At night, with the Wake-Sight on, find the Hushwake and climb its stern ladder at the tide\'s turn.';
-  return 'You reached the Hushwake\'s stern ladder. To be continued in the next chapter.';
+  return expObjective8();
 }
 function expTalk7(n) {
   const f = S.flags;
@@ -4456,7 +4467,7 @@ function seaUpdate7(dt) {
   st7T = Math.max(0, st7T - dt); sig7T = Math.max(0, sig7T - dt);
   if (hold7 > 0) { hold7 = Math.max(0, hold7 - dt); boat.speed = 0; boat.route = []; }
   lightning7 = Math.max(0, lightning7 - dt * 2.5);
-  if (scene !== 'sea') return;
+  if (scene !== 'sea' || S.flags.peace) return;
   const d = dist(boat.x, boat.y, STORM.x, STORM.y), a = Math.atan2(boat.y - STORM.y, boat.x - STORM.x);
   if (d < 1400 && Math.random() < dt * (d < STORM.reef ? 0.35 : 0.12)) { lightning7 = 1; const ba = rnd(TAU), br = rnd(STORM.rIn, STORM.rOut + 40); bolt7 = { x: STORM.x + Math.cos(ba) * br, y: STORM.y + Math.sin(ba) * br, seed: Math.random() * 1000, t: 0.35 }; if (d < 900) setTimeout(() => { try { noise(0.9, 0.18, 220, 'lowpass', 0, 1, 0.3); } catch (e) {} }, 200 + d); }
   if (bolt7) { bolt7.t -= dt; if (bolt7.t <= 0) bolt7 = null; }
@@ -4489,7 +4500,7 @@ function seaUpdate7(dt) {
   }
 }
 function hwPos7() { const th = hw7.th, x = STORM.x + Math.cos(th) * 150, y = STORM.y + Math.sin(th) * 150, h = th + Math.PI / 2; return { x, y, h, sx: x - Math.cos(h) * 74, sy: y - Math.sin(h) * 74 }; }
-function hushVisible7() { return !!(S.flags.hull && sightOn && nightK() > 0.45 && dist(boat.x, boat.y, STORM.x, STORM.y) < STORM.rOut); }
+function hushVisible7() { return !!(!S.flags.peace && S.flags.hull && sightOn && nightK() > 0.45 && dist(boat.x, boat.y, STORM.x, STORM.y) < STORM.rOut); }
 function beaconCross7() {
   S.flags.crossing = true; autosave('crossing', true); SFX.shard(); flash = 0.35; shake = 5;
   say(['The gold beam of the Second Flame and the silver beam of the Third meet over the fog... and the fog catches fire with light.', 'Where they cross, light pours down onto the sea like a column. Beneath it, the black teeth of the Thornreef grind and draw apart.', 'A narrow passage opens, marked by a line of glowing foam.', 'Pip: "Gold and silver met on the fog, and the thorns parted! The wreck with the storm-iron should be just inside."'], '');
@@ -4534,10 +4545,9 @@ function expDoSea7(a) {
 }
 function hushReach7() {
   const f = S.flags;
+  if (f.hushReach) { boardHushwake8(); return; }
   say(['The tide turns. For a few breaths, the Hushwake drifts slack on the calm.', 'Wren brings the Gull\'s Wing alongside the stern. The rope ladder sways within reach, its knots tied in the Nettle-hitch.', 'High above, among the lanterns, a lamp in a cabin window flares, and Pip\'s glow answers it.', 'Sorrel (through the Moonlantern): "Wren...? You came. You actually came. I can see your little boat from here!"', 'Wren grips the ladder and starts to climb...'], '', () => {
-    f.hushReach = true; S.act = Math.max(S.act || 0, 7); autosave('hushReach', true); hold7 = 5; SFX.win();
-    banner = { text: 'To be continued...', t: 5 };
-    setTimeout(() => { try { const r = STORM.rOut + 60; boat.x = STORM.x + Math.cos(CROSS_A) * r; boat.y = STORM.y + Math.sin(CROSS_A) * r; boat.speed = 0; boat.route = []; toast('Chapter end: the Hushwake awaits. Boarding comes in the next chapter.', '#f0e8ff'); } catch (e) {} }, 4800);
+    f.hushReach = true; S.act = Math.max(S.act || 0, 7); autosave('hushReach', true); SFX.win(); boardHushwake8();
   });
 }
 
@@ -4558,7 +4568,7 @@ function drawSeaExp7(cx, cy, vw, vh) {
   // Wickstone tower
   if (!islHidden({ hide: 'ropeTrail' }) && inView(WICK.x, WICK.y, 160, cx, cy, vw, vh)) drawWickTower7(WICK.x, WICK.y, nk);
   // the storm: dark churning sea, Thornreef, wreck
-  if (!inView(STORM.x, STORM.y, STORM.reef + 120, cx, cy, vw, vh)) return;
+  if (S.flags.peace || !inView(STORM.x, STORM.y, STORM.reef + 120, cx, cy, vw, vh)) return;
   ctx.save();
   const g = ctx.createRadialGradient(STORM.x, STORM.y, STORM.rIn - 60, STORM.x, STORM.y, STORM.rOut + 140);
   g.addColorStop(0, 'rgba(20,26,40,0.25)'); g.addColorStop(0.35, 'rgba(8,12,24,0.75)'); g.addColorStop(0.7, 'rgba(10,16,30,0.6)'); g.addColorStop(1, 'rgba(10,16,30,0)');
@@ -4651,7 +4661,7 @@ function drawPost7() {
   }
   ctx.globalCompositeOperation = 'source-over';
   const d = dist(boat.x, boat.y, STORM.x, STORM.y);
-  if (inView(STORM.x, STORM.y, STORM.rOut + 200, cx, cy, vw, vh)) {
+  if (!S.flags.peace && inView(STORM.x, STORM.y, STORM.rOut + 200, cx, cy, vw, vh)) {
     // the storm wall's clouds, rotating
     for (const c of STORMC7) {
       const a = c[0] + time * 0.04 * (c[3] > 0.5 ? 1 : 0.7), x = STORM.x + Math.cos(a) * c[1], y = STORM.y + Math.sin(a) * c[1] - 40;
@@ -4676,7 +4686,7 @@ function drawPost7() {
   }
   ctx.restore();
   // screen-space: rain, lightning flash, hold card
-  const near = clamp((STORM.reef + 250 - d) / 300, 0, 1);
+  const near = S.flags.peace ? 0 : clamp((STORM.reef + 250 - d) / 300, 0, 1);
   if (near > 0.01) {
     ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.strokeStyle = 'rgba(200,214,240,' + (0.35 * near).toFixed(3) + ')'; ctx.lineWidth = 1.1; ctx.beginPath();
@@ -4858,6 +4868,771 @@ function drawEnt7(e) {
     if (e.pulse > 0) { ctx.strokeStyle = 'rgba(230,236,255,' + Math.min(1, e.pulse).toFixed(2) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y - 28, 30 + (2.5 - e.pulse) * 40, 0, TAU); ctx.stroke(); }
   }
 }
+// ---------- Milestone 8: The Hushwake and finale ----------
+// The ghost barge (stern deck, lantern deck, tide hold, rigging, cabin deck), the four-phase Grey Chandler fight with
+// checkpoints, Sorrel's rescue, the epilogue and post-epilogue free play.
+let skiff8 = null, bolts8 = [], epi8 = { on: false, p: 0, t: 0 }, hw8MsgT = 0, lightning8 = 0, sing8T = 0, ships8 = null;
+const HUM8 = [3, 1, 4, 0, 2], HUM8N = [330, 392, 440, 494, 587];
+const HW8_LANT = { hw1: [[4, 3, 1], [15, 3, 1], [4, 9, 1], [15, 9, 1]], hw2: [[5, 4], [14, 4], [10, 6], [5, 8], [14, 8]], hw3: [[3, 1, 1], [13, 1, 1], [21, 1, 1]], hw5: [[4, 3], [15, 3], [4, 9], [15, 9], [7, 6], [12, 6]], hw7: [[2, 2], [13, 2], [1, 5], [14, 5], [1, 8], [14, 8], [4, 10], [11, 10]] };
+const PUD8 = [[1, 1], [6, 2], [11, 2], [16, 1], [3, 5], [14, 5], [6, 8], [11, 8], [1, 9], [16, 9], [8, 1], [9, 9]];
+SP_VENTS.hw4 = [[3, 1, 1, 0, 7], [11, 3, 1, 0, 6]];
+const hwDef8 = (name, map, ents, exits, extra) => Object.assign({ name, theme: 'temple', music: 'temple', hw8: true, spawn: [9, 10], map, ents: ents || [], exits: exits || {} }, extra || {});
+Object.assign(AREAS, {
+  hw1: hwDef8('The Hushwake · Stern Deck', [
+    '~~~~~~~~~~~~~~~~~~~~',
+    '~~~######v#######~~~',
+    '~~~#_____X______#~~~',
+    '~~~#____________#~~~',
+    '~~~#__##____##__#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~#_##______##_#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~##__________##~~~',
+    '~~~~##________##~~~~',
+    '~~~~~###_E__###~~~~~',
+    '~~~~~~~~~~~~~~~~~~~~'], [
+    { t: 'sign', x: 12, y: 10, text: ['A brass plate on the stern rail, green with age:', '"HUSHWAKE. Flame-tender of the Three Beacons. Carry light where light is lacking."'] },
+  ], { v: { to: 'hw2', x: 10, y: 10 } }, { spawn: [9, 10] }),
+  hw2: hwDef8('The Hushwake · Lantern Deck', [
+    '~~~~~~~~~~~~~~~~~~~~',
+    '~~~######v#######~~~',
+    '~~~#_____X______#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~##__________##~~~',
+    '~~~~##____^___##~~~~',
+    '~~~~~##########~~~~~',
+    '~~~~~~~~~~~~~~~~~~~~'], [], { '^': { to: 'hw1', x: 9, y: 3 }, v: { to: 'hw3', x: 3, y: 3 } }),
+  hw3: hwDef8('The Hushwake · The Hold', [
+    '########################',
+    '#_____####_______####__#',
+    '#_^___####_______####__#',
+    '#_____####_______####_v#',
+    '#_____wwww_______Lwww__#',
+    '#_____wwww_______#www__#',
+    '#_____wwww_______#www__#',
+    '#_____####_______####__#',
+    '#_____####_______####__#',
+    '########################'], [
+    { t: 'sign', x: 4, y: 8, text: ['Chalked on a cargo crate:', '"The hold breathes with the roll. Tide-locks open only at low water, and only to one who can read the tide."'] },
+  ], { '^': { to: 'hw2', x: 9, y: 3 }, v: { to: 'hw4', x: 1, y: 3 } }, { spawn: [3, 3] }),
+  hw4: hwDef8('The Hushwake · Rigging', [
+    '######################',
+    '#___OOOOOO__OOOOO____#',
+    '#_^_OOOOOO__OOOOO__v_#',
+    '#___OOOOOO__OOOOO____#',
+    '######################'], [], { '^': { to: 'hw3', x: 21, y: 2 }, v: { to: 'hw5', x: 9, y: 10 } }, { spire: true, sky: true, rig8: true, spawn: [1, 3] }),
+  hw5: hwDef8('The Hushwake · Cabin Deck', [
+    '~~~~~~~~~~~~~~~~~~~~',
+    '~~~##############~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~#____________#~~~',
+    '~~~##__________##~~~',
+    '~~~~##________##~~~~',
+    '~~~~~##########~~~~~',
+    '~~~~~~~~~~~~~~~~~~~~'], [], {}, { boss8: 1 }),
+  hw6: hwDef8('The Hushwake · Flooded Hold', [
+    '##################',
+    '#wwwwwwwwwwwwwwww#',
+    '#w__wwwwwwwwww__w#',
+    '#w__wwwwwwwwww__w#',
+    '#wwwwww____wwwwww#',
+    '#wwwwww____wwwwww#',
+    '#wwwwww____wwwwww#',
+    '#w__wwwwwwwwww__w#',
+    '#w__wwwwwwwwww__w#',
+    '#wwwwwwwwwwwwwwww#',
+    '##################'], [], {}, { boss8: 3, spawn: [8, 5] }),
+  hw7: hwDef8('The Hushwake · Sorrel\'s Cabin', [
+    '################',
+    '#______________#',
+    '#______________#',
+    '#______________#',
+    '#______________#',
+    '#______________#',
+    '#______________#',
+    '#______________#',
+    '#______________#',
+    '#______________#',
+    '#______________#',
+    '################'], [], {}, { boss8: 4, spawn: [7, 9], cabin: true }),
+});
+
+// ---------- helpers ----------
+function hw8() { return scene === 'area' && A && A.def.hw8; }
+function ensureSlot8(item, keep) {
+  const sl = dpadSlots(); if (DPAD_DIRS.some((d) => sl[d] === item)) return;
+  const order = ['pip', 'bomb', 'disc', 'lens', 'lantern', 'sight'].filter((k) => k !== item && !(keep || []).includes(k));
+  let dir = null; for (const k of order) { dir = DPAD_DIRS.find((d) => sl[d] === k); if (dir) break; }
+  dir = dir || 'down'; sl[dir] = item; autosave('dpad', true);
+  toast('Pip moves the ' + ITEM_INFO[item].name + ' to your D-pad ' + { up: 'Up', right: 'Right', down: 'Down', left: 'Left' }[dir] + ' slot.', '#e0dcff');
+}
+function boardHushwake8() { S.flags.hw1 = true; autosave('board', true); startFade(() => loadArea('hw1', tc(9), tc(10))); }
+function hwLeave8() { enterSea('brinewick'); try { const p = hwPos7(); boat.x = p.sx - 40; boat.y = p.sy + 30; boat.speed = 0; boat.route = []; } catch (e) {} }
+function litCount8() { return ents.filter((e) => e.t === 'lant8' && e.lit).length; }
+function flood8k() { return A && A.fl ? A.fl.k : 0; }
+function cgOn8() { return !!(S.flags.cg && !S.flags.cgDone); }
+function startPhase8(n) { S.flags.cg = n; autosave('cg' + n, true); }
+function bossRetry8() {
+  if (!cgOn8()) return false;
+  if (!(scene === 'sea' && skiff8) && !(scene === 'area' && A && A.def.boss8)) return false;
+  hero.inv = 99; skiff8 = null; bolts8 = [];
+  say([scene === 'sea' ? 'The Gull\'s Wing reels, battered and half-swamped...' : 'Wren falls to the deck...', 'Sorrel (through the Moonlantern): "Wren! Get up, please! I am holding the light for you. Try again!"', 'Checkpoint: Phase ' + S.flags.cg + ' of 4.'], '', () => { S.hearts = S.maxHearts; startFade(() => restartPhase8(S.flags.cg)); });
+  return true;
+}
+function restartPhase8(n) {
+  if (n === 2) startSeaPhase8(true);
+  else if (n === 3) loadArea('hw6', tc(8.5), tc(5));
+  else if (n === 4) loadArea('hw7', tc(7.5), tc(9));
+  else loadArea('hw5', tc(9.5), tc(10));
+}
+function expObjective8() {
+  const f = S.flags;
+  if (f.epilogue) return 'Sorrel is free and the Hush has lifted. The Lantern Sea is yours to explore.';
+  if (!f.hw1) return 'You reached the Hushwake\'s stern ladder. Cross the storm wall at night with the Wake-Sight on and climb it at the tide\'s turn.';
+  if (!f['hw1:gate']) return 'Clear the Wick-Tenders from the stern deck. Their lanterns dazzle the blade: blind them with the Gale Disc first.';
+  if (!f['hw2:gate']) return 'Light the lantern deck\'s lanterns in the order Sorrel hums. Listen at the voice-pipe to hear it again.';
+  if (!f.hw3done) return 'Cross the hold: tide-locks open only at low water, and only while you read the tide with the Tideglass Lens.';
+  if (!f.cg) return 'Ride the rigging\'s wind vents up to the cabin deck. Sorrel is in the cabin.';
+  if (!f.cgDone) return 'Defeat the Grey Chandler (phase ' + f.cg + ' of 4). Sorrel is helping from the cabin.';
+  return 'Sorrel is free!';
+}
+
+// ---------- area load ----------
+function expAfterLoad8(id) {
+  if (id === 'ember' && S.flags.peace) { festival8(); return; }
+  if (!AREAS[id] || !AREAS[id].hw8) return;
+  A.fl = { t: 0, k: 0, high: false }; A.deck8 = buildDeck8(); bolts8 = [];
+  sightOn = sightOn && true;
+  (HW8_LANT[id] || []).forEach((l, i) => { ents.push({ t: 'lant8', d4: true, s8: true, i, tx: l[0], ty: l[1], x: tc(l[0]), y: tc(l[1]) + 10, lit: id === 'hw2' ? !!S.flags['hw2:gate'] : true, flash: 0, decor: !!l[2], snuff: 0 }); A.occ[l[1] * A.w + l[0]] = 2; });
+  if (id === 'hw1') {
+    if (!S.flags['hw1:gate']) [[7, 5], [12, 5], [9, 8]].forEach((p) => ents.push(tender8(p[0], p[1])));
+    if (!S.flags.hw1seen) { S.flags.hw1seen = true; autosave('hw1', true); say(['Wren swings over the rail onto the Hushwake\'s stern deck. The planks are cold and wet, and not one of them creaks.', 'Grey figures turn towards her: Wick-Tenders, hooded and silent, each carrying a lantern that glares like a lighthouse.', 'Sorrel (through the Moonlantern): "Wren, careful! Their lanterns blind any blade. Throw your disc at the lamp and they will be blind for a moment."'], ''); }
+    ensureSlot8('disc');
+  }
+  if (id === 'hw2') {
+    ents.push({ t: 'pipe8', d4: true, s8: true, x: tc(7), y: tc(10) + 10, ring: 0 }); A.occ[10 * A.w + 7] = 2;
+    if (!S.flags['hw2:gate']) ents.push(tender8(12, 6));
+    A.hum = { play: -1, t: 0, input: [] };
+    if (!S.flags.hw2seen) { S.flags.hw2seen = true; autosave('hw2', true); say(['Five dead lanterns hang on iron posts across the deck. A brass voice-pipe rises from the planks.', 'Sorrel\'s voice comes up the pipe, hushed: "I can see the lantern deck from my window. The keepers lit them in the order of an old tune. Listen..."'], '', () => { A.hum = { play: 0, t: -0.4, input: [] }; }); }
+  }
+  if (id === 'hw3') { ensureSlot8('lens', ['disc']); if (!S.flags.hw3seen) { S.flags.hw3seen = true; autosave('hw3', true); say(['The hold is dark and smells of tar and old wax. Sea water sloshes across the floor with every roll of the barge.', 'Pip: "Those iron tide-locks only open at low water. Use the Tideglass Lens to read when the water drops!"'], ''); } }
+  if (id === 'hw4') { if (!S.flags.hw3done) { S.flags.hw3done = true; autosave('hw3done', true); } if (!S.flags.hw4seen) { S.flags.hw4seen = true; say(['Up in the rigging, the storm screams through the shrouds. Vents in the yard-arms roar with wind.', 'Pip: "Just like the Spire! The Gust Sail\'s wind will lift you across. Step on a vent!"'], ''); } }
+  if (id === 'hw5') {
+    if (S.flags.cgDone) return;
+    if (S.flags.cg === 2) { setTimeout(() => { try { startSeaPhase8(true); } catch (e) {} }, 300); return; }
+    const first = !S.flags.cg;
+    const go = () => { startPhase8(1); spawnChand8(1); };
+    if (first) say(['The cabin deck. Behind a door of black wood, a lamp burns in a small window. Sorrel\'s face appears behind the glass.', 'Sorrel: "Wren! You are really here!"', 'A tall figure in grey veils steps down from the cabin roof without a sound. A candle-crown burns under the veil, very small and very cold.', 'The Grey Chandler: "Another little light, come to be kept. The beacons fail. Ships are lost. Only I keep the flame safe from the dark."', 'The Grey Chandler: "And she will burn here, my living wick, forever. Lantern by lantern, I shall put out yours."', 'Sorrel: "He hides in the dark, Wren! He is only solid in lantern light. Keep the lanterns lit with your disc!"'], '', go);
+    else { go(); toast('Checkpoint: Phase 1 of 4. Keep the lanterns lit!', '#f0e8ff'); }
+  }
+  if (id === 'hw6') { if (S.flags.cg === 3) { spawnChand8(3); toast('Checkpoint: Phase 3 of 4. Read the tide with the Lens!', '#f0e8ff'); } ensureSlot8('lens', ['lantern', 'sight']); }
+  if (id === 'hw7') {
+    if (S.flags.cgDone) return;
+    if (S.flags.cg === 4) { spawnChand8(4); ensureSlot8('sight', ['lantern', 'lens']); ensureSlot8('lantern', ['sight', 'lens']); toast('Checkpoint: Phase 4 of 4. The living wick!', '#f0e8ff'); }
+  }
+}
+function tender8(tx, ty) { return { t: 'tender', d4: true, s8: true, x: tc(tx), y: tc(ty), hx: tc(tx), hy: tc(ty), hp: 2, blind: 0, hurt: 0, cd: 0, ph: Math.random() * 6, fx: 0, fy: 1 }; }
+function spawnChand8(ph) {
+  ents = ents.filter((e) => e.t !== 'chand' && e.t !== 'cbolt');
+  if (ph === 1) ents.push({ t: 'chand', d4: true, s8: true, ph: 1, hp: 4, x: tc(9.5), y: tc(4), st: 'idle', tm: 1.5, tgt: null, hurt: 0, lungeT: 3, vx: 0, vy: 0, alpha: 1 });
+  if (ph === 3) { ents.push({ t: 'chand', d4: true, s8: true, ph: 3, hp: 3, x: tc(8.5), y: tc(2), st: 'under', tm: 0, hurt: 0, hitsWin: 0, alpha: 0 }); A.fl = { t: 0, k: 0, high: true, ph3: true }; A.pud = []; A.lash = null; }
+  if (ph === 4) {
+    for (const e of ents) if (e.t === 'lant8') e.lit = true;
+    const pos = [[4, 4], [11, 4], [7.5, 6]], real = Math.floor(Math.random() * 3);
+    pos.forEach((p, i) => ents.push({ t: 'chand', d4: true, s8: true, ph: 4, fake: i !== real, hp: 4, x: tc(p[0]), y: tc(p[1]), st: 'drift', tm: 1 + i, hurt: 0, hitsWin: 0, drinkT: 5, gone: 0, alpha: 1, sw: 0 }));
+    sing8T = 0;
+  }
+}
+
+// ---------- the deck overlay (planks, timbers, rails), cached per area ----------
+function buildDeck8() {
+  const c = mkCanvas(A.w * T, A.h * T), g = c.getContext('2d'), r = seeded(808 + A.w * 7 + A.h);
+  const isF = (x, y) => { if (x < 0 || y < 0 || x >= A.w || y >= A.h) return false; const ch = A.tiles[y][x]; return ch !== '#' && ch !== '~' && ch !== 'O'; };
+  const isW = (x, y) => x >= 0 && y >= 0 && x < A.w && y < A.h && A.tiles[y][x] === '#';
+  const cabin = A.def.cabin;
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) {
+    const ch = A.tiles[y][x], X = x * T, Y = y * T;
+    if (ch === 'v' || ch === '^' || ch === 'X' || ch === 'E' || ch === 'O' || ch === '~') continue;
+    if (ch === '#') {
+      const g2 = g.createLinearGradient(X, Y, X, Y + T); g2.addColorStop(0, cabin ? '#3a2a24' : '#2a2026'); g2.addColorStop(1, cabin ? '#24180f' : '#16101a'); g.fillStyle = g2; g.fillRect(X, Y, T, T);
+      g.fillStyle = 'rgba(160,140,170,0.16)'; for (let i = 0; i < 3; i++) g.fillRect(X, Y + 3 + i * 10, T, 1);
+      if (!isW(x, y - 1)) { g.fillStyle = cabin ? '#6a4a34' : '#4a3e4c'; g.fillRect(X, Y, T, 5); g.fillStyle = 'rgba(255,240,220,0.18)'; g.fillRect(X, Y, T, 1.5); }
+      if (r() < 0.25) { g.fillStyle = '#7a6a50'; g.beginPath(); g.arc(X + 8 + r() * 16, Y + 10 + r() * 12, 1.6, 0, TAU); g.fill(); }
+      continue;
+    }
+    // planks
+    const tone = 0.85 + r() * 0.3, base = cabin ? [92, 62, 44] : [70, 60, 72];
+    g.fillStyle = 'rgb(' + base.map((v) => Math.round(v * tone)).join(',') + ')'; g.fillRect(X, Y, T, T);
+    for (let i = 0; i < 4; i++) {
+      const py = Y + i * 8, t2 = 0.8 + r() * 0.4;
+      g.fillStyle = 'rgba(' + (cabin ? '120,84,56' : '96,84,100') + ',' + (0.35 * t2).toFixed(2) + ')'; g.fillRect(X, py + 1, T, 6);
+      g.fillStyle = 'rgba(10,6,14,0.55)'; g.fillRect(X, py + 7, T, 1);
+      g.strokeStyle = 'rgba(30,20,30,0.22)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(X, py + 3 + r() * 2); g.bezierCurveTo(X + 10, py + 2 + r() * 3, X + 22, py + 5 - r() * 3, X + T, py + 3 + r() * 2); g.stroke();
+      if (((x * 3 + i * 5 + y) % 7) === 0) { g.fillStyle = 'rgba(10,6,14,0.55)'; g.fillRect(X + 12 + (i * 7) % 12, py, 1, 7); g.fillStyle = '#9a8a70'; g.fillRect(X + 9 + (i * 7) % 12, py + 3, 1.4, 1.4); g.fillRect(X + 15 + (i * 7) % 12, py + 3, 1.4, 1.4); }
+    }
+    if (r() < 0.06) { g.fillStyle = 'rgba(20,40,50,0.25)'; g.beginPath(); g.ellipse(X + 16, Y + 16, 10 + r() * 6, 5 + r() * 3, r() * 3, 0, TAU); g.fill(); }
+    // ambient occlusion next to walls and the bulwark face below a wall
+    if (isW(x, y - 1)) { const ao = g.createLinearGradient(0, Y, 0, Y + 14); ao.addColorStop(0, 'rgba(0,0,0,0.7)'); ao.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = ao; g.fillRect(X, Y, T, 14); g.fillStyle = cabin ? '#3a281c' : '#241c28'; g.fillRect(X, Y, T, 6); g.fillStyle = 'rgba(255,230,200,0.1)'; g.fillRect(X, Y + 5, T, 1); }
+    if (isW(x - 1, y)) { const ao = g.createLinearGradient(X, 0, X + 9, 0); ao.addColorStop(0, 'rgba(0,0,0,0.5)'); ao.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = ao; g.fillRect(X, Y, 9, T); }
+    if (isW(x + 1, y)) { const ao = g.createLinearGradient(X + T, 0, X + T - 9, 0); ao.addColorStop(0, 'rgba(0,0,0,0.5)'); ao.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = ao; g.fillRect(X + T - 9, Y, 9, T); }
+    if (!isF(x, y + 1) && isW(x, y + 1)) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(X, Y + T - 4, T, 4); }
+  }
+  // rope coils and barrels for clutter on the open decks
+  if (!cabin) for (let k = 0; k < 6; k++) { const x = Math.floor(r() * A.w), y = Math.floor(r() * A.h); if (!isF(x, y) || A.tiles[y][x] !== '_' || !isW(x, y - 1)) continue; const X = x * T + 16, Y = y * T + 14; g.strokeStyle = '#8a6a40'; g.lineWidth = 2; for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(X, Y, 9 - i * 2.5, 5 - i * 1.4, 0, 0, TAU); g.stroke(); } }
+  return c;
+}
+function expGround8(tx0, tx1, ty0, ty1) {
+  festGround8();
+  if (!A || !A.def.hw8 || !A.deck8) return;
+  ctx.drawImage(A.deck8, 0, 0);
+  const k = flood8k();
+  // flood water over 'w' tiles and tide-locks
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    const c = A.tiles[ty] && A.tiles[ty][tx]; if (c !== 'w' && c !== 'L') continue;
+    const X = tx * T, Y = ty * T;
+    if (c === 'w') {
+      const a = 0.18 + 0.62 * k; ctx.fillStyle = 'rgba(20,52,70,' + a.toFixed(3) + ')'; ctx.fillRect(X, Y, T, T);
+      ctx.strokeStyle = 'rgba(170,220,240,' + (0.12 + 0.35 * k).toFixed(3) + ')'; ctx.lineWidth = 1.2;
+      for (let i = 0; i < 2; i++) { const yy = Y + 8 + i * 14 + Math.sin(time * 2 + tx + i) * 2; ctx.beginPath(); ctx.moveTo(X + 3, yy); ctx.quadraticCurveTo(X + 16, yy - 3 * k - 1, X + T - 3, yy); ctx.stroke(); }
+      if (lensK > 0.01) { ctx.fillStyle = 'rgba(160,120,255,' + (0.25 * lensK).toFixed(3) + ')'; ctx.fillRect(X, Y + T - 3 - k * 20, T, 2); }
+    } else {
+      const open = lockOpen8();
+      ctx.fillStyle = '#1a1418'; ctx.fillRect(X + 2, Y, T - 4, T);
+      ctx.fillStyle = open ? 'rgba(90,80,70,0.5)' : '#5a5260';
+      const lift = open ? 26 : 0; for (let i = 0; i < 5; i++) ctx.fillRect(X + 4 + i * 6, Y + 2 - lift * 0.0, 2.5, T - 4 - lift);
+      ctx.fillStyle = open ? '#7ad8a0' : '#d86a5a'; ctx.beginPath(); ctx.arc(X + 16, Y + 4, 2.5, 0, TAU); ctx.fill();
+      if (lensK > 0.01) glow(ctx, X + 16, Y + 16, 26, open ? 'rgba(120,255,180,0.8)' : 'rgba(255,120,120,0.8)', 0.4 * lensK);
+    }
+  }
+  // puddles in the drained hold (phase 3)
+  if (A.pud && A.pud.length) for (const p of A.pud) {
+    const x = tc(p[0]), y = tc(p[1]); ctx.fillStyle = 'rgba(30,60,80,0.75)'; ctx.beginPath(); ctx.ellipse(x, y + 4, 15, 7, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(180,220,240,0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, y + 4, 12 + Math.sin(time * 3 + p[0]) * 2, 5, 0, 0, TAU); ctx.stroke();
+    if (p[2] && lensK > 0.01) { glow(ctx, x, y, 34, 'rgba(190,150,255,0.9)', 0.75 * lensK); ctx.strokeStyle = 'rgba(220,200,255,' + (0.8 * lensK).toFixed(2) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y + 4, 18, 9, 0, 0, TAU); ctx.stroke(); }
+  }
+  if (A.lash) { const L = A.lash, a = 1 - L.t / 0.9; ctx.strokeStyle = 'rgba(200,220,255,' + (0.4 + 0.5 * a).toFixed(2) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(L.x, L.y, 22 * (1 - a * 0.5), 10 * (1 - a * 0.5), 0, 0, TAU); ctx.stroke(); }
+  // the cabin: Sorrel bound by wick-chains (phase 4) or the cabin facade on the deck
+  if (A.id === 'hw7' && !S.flags.cgDone) drawSorrelBound8(tc(7.5), tc(1) + 8);
+  if (A.id === 'hw5') drawCabinFront8();
+}
+function lockOpen8() { return flood8k() < 0.3 && lensOn; }
+function drawCabinFront8() {
+  const x0 = tc(6) - 16, y0 = tc(1) - 16, w = 8 * T;
+  ctx.fillStyle = '#20161a'; ctx.fillRect(x0, y0 - 8, w, T + 8);
+  const g = ctx.createLinearGradient(0, y0 - 8, 0, y0 + T); g.addColorStop(0, '#4a3438'); g.addColorStop(1, '#1a1014'); ctx.fillStyle = g; ctx.fillRect(x0 + 4, y0 - 4, w - 8, T);
+  ctx.fillStyle = '#120a0c'; ctx.fillRect(tc(9.5) - 12, y0 + 2, 24, T - 2);
+  const lit = !S.flags.cgDone; ctx.fillStyle = lit ? '#ffd88a' : '#5a4a3a'; ctx.fillRect(tc(7.5) - 8, y0 + 4, 16, 12); ctx.fillRect(tc(11.5) - 8, y0 + 4, 16, 12);
+  ctx.strokeStyle = '#2a1a14'; ctx.lineWidth = 2; ctx.strokeRect(tc(7.5) - 8, y0 + 4, 16, 12); ctx.strokeRect(tc(11.5) - 8, y0 + 4, 16, 12);
+  if (lit) { glow(ctx, tc(7.5), y0 + 10, 40, 'rgba(255,210,140,0.8)', 0.6 + 0.2 * Math.sin(time * 2)); glow(ctx, tc(11.5), y0 + 10, 40, 'rgba(255,210,140,0.8)', 0.5); }
+}
+function drawSorrelBound8(x, y) {
+  const n = { x, y: y + 18, kind: 'girl', look: ['#d8ccff', '#4a3a8a'] };
+  ctx.strokeStyle = 'rgba(200,190,230,0.75)'; ctx.lineWidth = 2;
+  for (const e of ents) if (e.t === 'lant8') { ctx.globalAlpha = e.lit ? 0.7 : 0.12; ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.quadraticCurveTo((x + e.x) / 2, (y + e.y) / 2 - 30, e.x, e.y - 30); ctx.stroke(); }
+  ctx.globalAlpha = 1; drawNPC(ctx, n);
+  ctx.fillStyle = '#f0e0a0'; ctx.beginPath(); ctx.moveTo(x - 5, y - 4); ctx.lineTo(x - 3, y - 9); ctx.lineTo(x, y - 5); ctx.lineTo(x + 3, y - 9); ctx.lineTo(x + 5, y - 4); ctx.fill();
+  glow(ctx, x, y - 2, 46, 'rgba(220,210,255,0.8)', 0.4 + 0.2 * Math.sin(time * 3));
+}
+
+// ---------- per-frame update ----------
+function update8(dt, busy) {
+  hw8MsgT = Math.max(0, hw8MsgT - dt); lightning8 = Math.max(0, lightning8 - dt * 2.5); sing8T = Math.max(0, sing8T - dt);
+  if (epi8.on) epi8.t += dt;
+  if (!hw8()) return;
+  if (!A.def.cabin && Math.random() < dt * 0.25) lightning8 = 1;
+  // the hold floods and drains as the barge rolls
+  if (A.id === 'hw3' || A.id === 'hw6') {
+    const F = A.fl, lowD = A.id === 'hw6' ? 6.5 : 5.5, highD = A.id === 'hw6' ? 5.5 : 4.5;
+    if (!busy) F.t += dt;
+    if (F.high && F.t > highD) { F.high = false; F.t = 0; onDrain8(); } else if (!F.high && F.t > lowD) { F.high = true; F.t = 0; onFlood8(); }
+    F.k = clamp(F.k + (F.high ? dt : -dt) / 0.8, 0, 1);
+    const htx = Math.floor(hero.x / T), hty = Math.floor(hero.y / T), c = tileAt(htx, hty);
+    if (c !== 'w' && c !== 'L') A.safeP8 = [hero.x, hero.y];
+    if (!busy && c === 'w' && F.k > 0.6 && hero.inv <= 0) {
+      hurtHero(1, hero.x, hero.y - 10); const s = A.safeP8 || [tc(A.def.spawn[0]), tc(A.def.spawn[1])];
+      if (S.hearts > 0) { hero.x = s[0]; hero.y = s[1]; hero.kx = hero.ky = 0; }
+      if (hw8MsgT <= 0) { hw8MsgT = 3; toast('The flood sweeps Wren off her feet! Get out of the water before the barge rolls.', '#cfe8ff'); }
+    }
+  }
+  // the tilting deck (phase 1)
+  if (A.id === 'hw5' && cgOn8() && S.flags.cg === 1 && !busy) { const tilt = Math.sin(time * 0.55) * 22; if (Math.abs(hero.kx) < 30) hero.kx = tilt; }
+  // the stern deck gate opens once the Wick-Tenders are gone
+  if (A.id === 'hw1' && !S.flags['hw1:gate'] && !ents.some((e) => e.t === 'tender' && !e.dead)) { S.flags['hw1:gate'] = true; A.gateAnim = 0; SFX.door(); shake = 4; autosave('hw1gate', true); toast('The last Wick-Tender crumbles into wax. The way forward grinds open!', '#f0e8ff'); }
+  if (A.id === 'hw2' && A.hum && A.hum.play >= 0 && !busy) {
+    A.hum.t += dt;
+    if (A.hum.t >= 0.75) { A.hum.t = 0; const k = A.hum.play; if (k >= HUM8.length) { A.hum.play = -1; toast('Sorrel: "Now light them in that order."', '#e0dcff'); for (const e of ents) if (e.t === 'lant8') e.lit = false; } else { const L = ents.find((q) => q.t === 'lant8' && q.i === HUM8[k]); if (L) { L.flash = 0.6; tone(HUM8N[L.i], 0.6, 'sine', 0.1); } A.hum.play++; } }
+  }
+}
+function onDrain8() {
+  if (A.id !== 'hw6') return;
+  const e = ents.find((q) => q.t === 'chand' && q.ph === 3); if (!e || e.st === 'die') return;
+  const cand = PUD8.filter((p) => dist(tc(p[0]), tc(p[1]), hero.x, hero.y) > 70); const pick = []; while (pick.length < 3 && cand.length) pick.push(cand.splice(Math.floor(Math.random() * cand.length), 1)[0]);
+  const real = Math.floor(Math.random() * pick.length); A.pud = pick.map((p, i) => [p[0], p[1], i === real]);
+  e.st = 'grounded'; e.x = tc(pick[real][0]); e.y = tc(pick[real][1]); e.hitsWin = 0; e.alpha = 0; A.lash = null;
+  if (hw8MsgT <= 0) { hw8MsgT = 2; toast(lensOn ? 'The water drains! Through the Lens, one puddle glows: that is the Chandler!' : 'The water drains into three puddles. Sorrel: "He hid in one of them! The Lens will show you which!"', '#e8e0ff'); }
+}
+function onFlood8() {
+  if (A.id !== 'hw6') return;
+  A.pud = []; const e = ents.find((q) => q.t === 'chand' && q.ph === 3); if (e && e.st !== 'die') { e.st = 'under'; e.tm = 1.2; }
+  toast('The barge rolls and the hold floods! Get onto the crates!', '#cfe8ff');
+}
+function updateEnt8(e, dt, busy) {
+  if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
+  if (e.hurt > 0) e.hurt = Math.max(0, e.hurt - dt);
+  if (e.ring > 0) e.ring = Math.max(0, e.ring - dt);
+  if (busy) return;
+  if (e.t === 'tender') return updTender8(e, dt);
+  if (e.t === 'chand') return updChand8(e, dt);
+  if (e.t === 'cbolt') { e.x += e.vx * dt; e.y += e.vy * dt; e.life -= dt; if (dist(e.x, e.y, hero.x, hero.y - 10) < 14) { hurtHero(1, e.x, e.y); e.dead = true; } if (e.life <= 0 || solid(Math.floor(e.x / T), Math.floor(e.y / T))) e.dead = true; return; }
+  if (e.t === 'lant8' && e.lit && Math.random() < dt * 5) part({ x: e.x + rnd(-3, 3), y: e.y - 34, z: 0, vz: rnd(10, 25), life: 0.8, max: 0.8, size: 1.6, col: '#e8e4ff', type: 'fire' });
+}
+function updTender8(e, dt) {
+  e.ph += dt; e.blind = Math.max(0, e.blind - dt); e.cd = Math.max(0, e.cd - dt);
+  const d = dist(e.x, e.y, hero.x, hero.y);
+  if (e.blind <= 0 && d < 220) {
+    const a = Math.atan2(hero.y - e.y, hero.x - e.x), sp = 34 * dt, nx = e.x + Math.cos(a) * sp, ny = e.y + Math.sin(a) * sp;
+    e.fx = Math.cos(a); e.fy = Math.sin(a);
+    if (!solid(Math.floor(nx / T), Math.floor(e.y / T))) e.x = nx; if (!solid(Math.floor(e.x / T), Math.floor(ny / T))) e.y = ny;
+    if (d < 20 && e.cd <= 0) { e.cd = 1.2; hurtHero(1, e.x, e.y); }
+  }
+}
+function chandMove8(e, tx, ty, sp, dt) { const a = Math.atan2(ty - e.y, tx - e.x), d = dist(e.x, e.y, tx, ty); if (d < 2) return d; const s = Math.min(d, sp * dt); e.x = clamp(e.x + Math.cos(a) * s, tc(1), (A.w - 1.5) * T); e.y = clamp(e.y + Math.sin(a) * s, tc(1.5), (A.h - 1.5) * T); return d - s; }
+function chandExposed8(e) { if (e.ph !== 1) return false; for (const l of ents) if (l.t === 'lant8' && l.lit && dist(l.x, l.y, e.x, e.y) < 74) return true; return false; }
+function updChand8(e, dt) {
+  e.tm -= dt; if (e.st === 'die') return;
+  if (e.ph === 1) {
+    const lights = ents.filter((l) => l.t === 'lant8'), dark = lights.filter((l) => !l.lit).length;
+    e.alpha = lerp(e.alpha, chandExposed8(e) ? 1 : 0.28, dt * 4);
+    if (e.st === 'idle' && e.tm <= 0) {
+      const lit = lights.filter((l) => l.lit && l !== e.last);
+      if (dark >= 3 || !lit.length) { e.st = 'lunge'; e.tm = 0.9; e.lx = hero.x; e.ly = hero.y; wpSay8('Sorrel: "The deck is too dark! He is coming for you, relight the lanterns!"'); }
+      else { lit.sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y)); e.tgt = lit[Math.min(lit.length - 1, Math.floor(Math.random() * 2))]; e.st = 'move'; }
+    } else if (e.st === 'move') {
+      if (!e.tgt || !e.tgt.lit) { e.st = 'idle'; e.tm = 0.3; return; }
+      if (chandMove8(e, e.tgt.x, e.tgt.y + 22, 62 + (4 - e.hp) * 8, dt) < 8) { e.st = 'snuff'; e.tm = 1.6 - (4 - e.hp) * 0.12; e.tgt.snuff = 1; wpSay8('Sorrel: "He is snuffing a lantern! Strike him while he stands in its light!"'); }
+    } else if (e.st === 'snuff') {
+      if (e.tgt) e.tgt.snuff = Math.max(0, e.tm / 1.6);
+      if (e.tm <= 0) { if (e.tgt) { e.tgt.lit = false; e.tgt.snuff = 0; e.last = e.tgt; SFX.error(); burst(e.tgt.x, e.tgt.y - 34, 10, '#8a8494', 60, 'dot'); } e.st = 'idle'; e.tm = 0.5; }
+    } else if (e.st === 'lunge') {
+      if (e.tm > 0.45) { /* wind-up */ } else { chandMove8(e, e.lx, e.ly, 260, dt); if (dist(e.x, e.y, hero.x, hero.y) < 22) hurtHero(1, e.x, e.y); }
+      if (e.tm <= 0) { e.st = 'idle'; e.tm = 1.4; }
+    }
+  } else if (e.ph === 3) {
+    if (e.st === 'under') {
+      e.alpha = 0;
+      if (A.fl.high && A.fl.k > 0.7 && !A.lash && e.tm <= 0) { A.lash = { x: hero.x, y: hero.y, t: 0 }; e.tm = 2.3; }
+      if (A.lash) { A.lash.t += dt; if (A.lash.t >= 0.9) { if (dist(A.lash.x, A.lash.y, hero.x, hero.y) < 24) hurtHero(1, A.lash.x, A.lash.y - 10); burst(A.lash.x, A.lash.y, 14, '#bfe0ff', 120, 'dot'); SFX.splash(); A.lash = null; } }
+    } else if (e.st === 'grounded') e.alpha = 0;
+  } else if (e.ph === 4) {
+    if (e.gone > 0) { e.gone -= dt; e.alpha = 0; if (e.gone <= 0) { e.x = tc(2 + Math.random() * 11); e.y = tc(3 + Math.random() * 6); e.alpha = 1; } return; }
+    e.alpha = 1;
+    if (e.st === 'drift') { if (!e.wx || dist(e.x, e.y, e.wx, e.wy) < 6 || e.tm <= 0) { e.wx = tc(2 + Math.random() * 11); e.wy = tc(3 + Math.random() * 6); e.tm = 2.5; } chandMove8(e, e.wx, e.wy, 46, dt); if (dist(e.x, e.y, hero.x, hero.y) < 60 && Math.random() < dt * 0.9) { e.st = 'swipe'; e.tm = 0.8; } }
+    else if (e.st === 'swipe') { e.sw = 1 - e.tm / 0.8; if (e.tm <= 0.25 && !e.didHit) { e.didHit = true; if (!e.fake && dist(e.x, e.y, hero.x, hero.y) < 40) hurtHero(1, e.x, e.y); } if (e.tm <= 0) { e.st = 'drift'; e.tm = 1.5; e.didHit = false; e.sw = 0; } }
+    if (!e.fake) { e.drinkT -= dt; if (e.drinkT <= 0) { e.drinkT = 5.2; const off = ents.filter((l) => l.t === 'lant8' && !l.lit); if (off.length) { const l = off[Math.floor(Math.random() * off.length)]; l.lit = true; l.flash = 0.6; wpSay8('The Grey Chandler draws a lantern back to life! (' + litCount8() + ' lit)'); } } }
+  }
+}
+function wpSay8(t) { if (hw8MsgT <= 0) { hw8MsgT = 3.2; toast(t, '#f0e8ff'); } }
+
+// ---------- hits: the sword and the Gale Disc ----------
+function hit8(e, dmg, x, y, rad, ang, half) {
+  if (e.dead) return;
+  if (e.t === 'tender') {
+    if (!inArc(x, y, e.x, e.y - 10, rad + 12, ang, half) || e.hurt > 0) return;
+    if (e.blind <= 0) { e.hurt = 0.3; SFX.clink(); burst(e.x, e.y - 24, 8, '#fff2c0', 90, 'spark'); wpSay8('The Wick-Tender\'s lantern glares and turns the blade! Blind it with the Gale Disc first.'); return; }
+    e.hp -= 1; e.hurt = 0.4; SFX.hit(); burst(e.x, e.y - 16, 10, '#d8d0e0', 100, 'spark');
+    if (e.hp <= 0) { e.dead = true; burst(e.x, e.y - 16, 24, '#c8c0d0', 140, 'dot'); SFX.door(); if (Math.random() < 0.5) pickups.push({ t: 'heart', x: e.x, y: e.y, z: 6, vz: 60, life: 12 }); }
+    return;
+  }
+  if (e.t === 'chand') {
+    if (e.st === 'die' || e.hurt > 0 || e.gone > 0) return;
+    if (!inArc(x, y, e.x, e.y - 20, rad + 16, ang, half)) return;
+    if (e.ph === 1) {
+      if (!chandExposed8(e)) { e.hurt = 0.3; SFX.clink(); wpSay8('The blade passes through grey veils. He is only solid in lantern light!'); return; }
+      e.hp--; e.hurt = 0.8; SFX.hit(); shake = 4; burst(e.x, e.y - 30, 16, '#f0e8ff', 140, 'spark'); if (e.tgt) e.tgt.snuff = 0; e.st = 'idle'; e.tm = 1.3; e.last = e.tgt;
+      const a = Math.atan2(e.y - hero.y, e.x - hero.x); chandMove8(e, e.x + Math.cos(a) * 40, e.y + Math.sin(a) * 40, 9999, 1);
+      toast('The Grey Chandler reels! (' + (4 - e.hp) + ' of 4)', '#f0e8ff');
+      if (e.hp <= 0) { e.st = 'die'; phase1Done8(e); }
+      return;
+    }
+    if (e.ph === 3) return;
+    if (e.ph === 4) {
+      if (e.fake) { e.gone = 2.5; SFX.splash(); burst(e.x, e.y - 30, 20, '#8a8494', 100, 'dot'); wpSay8('Only smoke and a laugh! Sorrel: "That one is a shadow! The Wake-Sight shows his true flame!"'); return; }
+      if (litCount8() > 2) { e.hurt = 0.3; SFX.clink(); burst(e.x, e.y - 30, 8, '#fff', 80, 'spark'); wpSay8('He drinks from the lanterns and the blade bounces off! Use the Moonlantern so Sorrel can sing them dark.'); return; }
+      e.hp--; e.hitsWin++; e.hurt = 0.9; SFX.hit(); shake = 5; flash = 0.15; burst(e.x, e.y - 30, 20, '#f0e8ff', 160, 'spark');
+      toast('A true hit on the Grey Chandler! (' + (4 - e.hp) + ' of 4)', '#f0e8ff');
+      if (e.hp <= 0) { e.st = 'die'; for (const q of ents) if (q.t === 'chand' && q !== e) q.dead = true; phase4Done8(e); return; }
+      if (e.hitsWin >= 2) { e.hitsWin = 0; let n = 0; for (const l of ents) if (l.t === 'lant8' && !l.lit && n < 4) { l.lit = true; l.flash = 0.6; n++; } shuffle8(); wpSay8('The Chandler screams and drags four lanterns back to life! His shadows scatter.'); }
+    }
+  }
+}
+function hitPuddle8(x, y, rad, ang, half) {
+  if (!A || A.id !== 'hw6' || !A.pud || !A.pud.length) return;
+  const e = ents.find((q) => q.t === 'chand' && q.ph === 3); if (!e || e.st !== 'grounded' || e.hurt > 0) return;
+  for (const p of A.pud) {
+    if (!inArc(x, y, tc(p[0]), tc(p[1]), rad + 14, ang, half)) continue;
+    if (!p[2]) { e.hurt = 0.3; SFX.splash(); burst(tc(p[0]), tc(p[1]), 10, '#bfe0ff', 80, 'dot'); wpSay8('Just sea water. Pip: "Look through the Lens! The real puddle glows."'); return; }
+    if (e.hitsWin >= 2) return;
+    e.hp--; e.hitsWin++; e.hurt = 0.7; SFX.hit(); shake = 4; burst(tc(p[0]), tc(p[1]) - 10, 18, '#e8e0ff', 140, 'spark');
+    toast('The Grey Chandler rises out of the puddle, shrieking! (' + (3 - e.hp) + ' of 3)', '#f0e8ff');
+    if (e.hp <= 0) { e.st = 'die'; A.pud = []; phase3Done8(e); }
+    return;
+  }
+}
+function shuffle8() { const cs = ents.filter((q) => q.t === 'chand' && q.ph === 4 && !q.dead); const pos = [[3, 4], [12, 4], [7.5, 7]].sort(() => Math.random() - 0.5); cs.forEach((c, i) => { c.x = tc(pos[i][0]); c.y = tc(pos[i][1]); c.gone = 0; c.st = 'drift'; c.tm = 1; }); }
+function disc8(e, d) {
+  if (e.t === 'tender' && !e.dead && dist(d.x, d.y, e.x, e.y - 22) < 18) { d.hit.add(e); e.blind = 3.6; SFX.hit(); burst(e.x, e.y - 30, 12, '#fff', 90, 'spark'); wpSay8('The disc cracks the lantern\'s glass. The Wick-Tender is blind! Strike now!'); }
+  else if (e.t === 'lant8' && !e.lit && !e.decor && A.id === 'hw5' && dist(d.x, d.y, e.x, e.y - 30) < 24) { d.hit.add(e); e.lit = true; e.flash = 0.6; SFX.chime(); burst(e.x, e.y - 34, 14, '#ffe8b0', 90, 'spark'); toast('The disc strikes a spark from the old flint. The lantern flares back to life!', '#fff0d0'); }
+}
+
+// ---------- interaction ----------
+function expNear8(bd) {
+  if (!A.def.hw8 || A.id !== 'hw2') return null;
+  let best = null, b = Math.min(bd, 44);
+  for (const e of ents) { if (e.t !== 'lant8' && e.t !== 'pipe8') continue; const d = dist(hero.x, hero.y, e.x, e.y); if (d < 44 && d < b + 8) { b = d; best = { x4: 'x8', x8: e.t, e, label: e.t === 'pipe8' ? 'Listen' : 'Light' }; } }
+  return best;
+}
+function expInteract8(it) {
+  const e = it.e;
+  if (it.x8 === 'pipe8') { if (A.hum.play >= 0) return; e.ring = 1; for (const l of ents) if (l.t === 'lant8' && !S.flags['hw2:gate']) l.lit = false; A.hum = { play: 0, t: -0.3, input: [] }; toast('Sorrel hums down the voice-pipe... watch the lanterns.', '#e0dcff'); return; }
+  if (it.x8 === 'lant8') {
+    if (S.flags['hw2:gate']) { toast('The lanterns burn steady and pale.', '#e0dcff'); return; }
+    if (A.hum.play >= 0 || e.lit) return;
+    e.lit = true; e.flash = 0.6; tone(HUM8N[e.i], 0.6, 'triangle', 0.12); burst(e.x, e.y - 34, 10, '#e8e0ff', 80, 'spark');
+    if (HUM8[A.hum.input.length] === e.i) {
+      A.hum.input.push(e.i);
+      if (A.hum.input.length === HUM8.length) { S.flags['hw2:gate'] = true; SFX.door(); shake = 5; autosave('hw2gate', true); toast('Five pale lanterns hum Sorrel\'s tune together. The hatch forward grinds open!', '#f0e8ff'); }
+    } else { A.hum.input = []; SFX.error(); shake = 3; setTimeout(() => { for (const l of ents) if (l.t === 'lant8') l.lit = false; }, 400); toast('Wrong lantern! They gutter out. Listen at the voice-pipe again.', '#ffd0d0'); }
+  }
+}
+function expSolid8(c, tx, ty) {
+  if (!A.def.hw8) return undefined;
+  if (c === 'w') return false;
+  if (c === 'L') return !lockOpen8();
+  if (c === 'X') return !S.flags[A.id + ':gate'];
+  return undefined;
+}
+function expLantern8() {
+  if (!(scene === 'area' && A && A.id === 'hw7' && S.flags.cg === 4 && !S.flags.cgDone)) return false;
+  if (sing8T > 0) { toast('Sorrel is catching her breath... (' + Math.ceil(sing8T) + 's)', '#e0dcff'); return true; }
+  sing8T = 3.5; SFX.shard(); flash = 0.15;
+  const lit = ents.filter((l) => l.t === 'lant8' && l.lit); lit.sort(() => Math.random() - 0.5);
+  lit.slice(0, 2).forEach((l) => { l.lit = false; burst(l.x, l.y - 34, 12, '#d8d0ff', 80, 'mote'); });
+  toast('Sorrel sings through the Moonlantern and two lanterns go dark! (' + litCount8() + ' lit)' + (litCount8() <= 2 ? ' Strike the true Chandler now!' : ''), '#f0ecff');
+  for (let i = 0; i < 16; i++) part({ x: hero.x + rnd(-20, 20), y: hero.y - 20, z: 10, vz: rnd(20, 60), vx: rnd(-40, 40), life: 1.2, max: 1.2, size: 2, col: '#e8e0ff', type: 'mote' });
+  return true;
+}
+
+// ---------- phase transitions ----------
+function phase1Done8(e) {
+  SFX.win(); burst(e.x, e.y - 30, 40, '#f0e8ff', 200, 'spark');
+  say(['The Grey Chandler staggers to the rail, veils smoking.', 'The Grey Chandler: "You will not have her!" He leaps over the side onto a lantern-skiff and swings round to ram the Gull\'s Wing.', 'Wren drops back down the stern ladder into her own boat.', 'Sorrel: "I can turn my window lamp on him! When my light pins his skiff, ram it with the Storm Hull!"'], '', () => startFade(() => startSeaPhase8(false)));
+}
+function startSeaPhase8(retry) {
+  startPhase8(2); S.clock = 540; enterSea('brinewick');
+  boat.x = STORM.x; boat.y = STORM.y + 210; boat.speed = 0; boat.route = []; boat.inv = 1;
+  skiff8 = { th: -1.2, r: 200, x: STORM.x, y: STORM.y - 200, a: 0, hp: 3, lit: 0, litCd: 2.5, boltT: 2.6, hurt: 0, kx: 0, ky: 0 }; bolts8 = [];
+  toast(retry ? 'Checkpoint: Phase 2 of 4. Ram the skiff when Sorrel\'s light pins it!' : 'Phase 2: ram the Chandler\'s skiff when Sorrel\'s light pins it!', '#f0e8ff');
+}
+function seaUpdate8(dt) {
+  if (scene !== 'sea') { skiff8 = null; bolts8 = []; return; }
+  if (S.flags.peace) updShips8(dt);
+  const s = skiff8; if (!s) return;
+  const busy = !!dialog || fade.phase;
+  const d0 = dist(boat.x, boat.y, STORM.x, STORM.y); if (d0 > STORM.rIn - 25) { const a = Math.atan2(boat.y - STORM.y, boat.x - STORM.x); boat.x = STORM.x + Math.cos(a) * (STORM.rIn - 25); boat.y = STORM.y + Math.sin(a) * (STORM.rIn - 25); }
+  if (busy) return;
+  s.hurt = Math.max(0, s.hurt - dt);
+  s.th += dt * (0.32 + (3 - s.hp) * 0.05) * (s.lit > 0 ? 0.3 : 1); s.r = 190 + Math.sin(s.th * 1.7) * 40;
+  const tx = STORM.x + Math.cos(s.th) * s.r, ty = STORM.y + Math.sin(s.th) * s.r;
+  s.kx *= Math.pow(0.05, dt); s.ky *= Math.pow(0.05, dt);
+  s.a = Math.atan2(ty - s.y, tx - s.x); s.x = lerp(s.x, tx, Math.min(1, dt * 2)) + s.kx * dt; s.y = lerp(s.y, ty, Math.min(1, dt * 2)) + s.ky * dt;
+  if (s.lit > 0) s.lit = Math.max(0, s.lit - dt); else { s.litCd -= dt; if (s.litCd <= 0) { s.lit = 4.4; s.litCd = 4.6 + s.hp * 0.4; toast('Sorrel: "Got him! My light is on the skiff, ram it now!"', '#f0e8ff'); } }
+  s.boltT -= dt; if (s.boltT <= 0) { s.boltT = 2.6 - (3 - s.hp) * 0.35; const a = Math.atan2(boat.y - s.y, boat.x - s.x); bolts8.push({ x: s.x, y: s.y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, life: 3 }); SFX.disc(); }
+  for (const b of bolts8) { b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt; if (dist(b.x, b.y, boat.x, boat.y) < 18 && boat.inv <= 0) { b.life = 0; seaHurt(b.x, b.y, 'A ball of cold lantern-fire bursts on the hull!'); } }
+  bolts8 = bolts8.filter((b) => b.life > 0);
+  const dd = dist(boat.x, boat.y, s.x, s.y);
+  if (dd < 44 && s.hurt <= 0) {
+    const a = Math.atan2(s.y - boat.y, s.x - boat.x);
+    if (s.lit > 0 && boat.speed > 50) {
+      s.hp--; s.hurt = 1.2; s.lit = 0; s.kx = Math.cos(a) * 260; s.ky = Math.sin(a) * 260; SFX.hit(); shake = 7; flash = 0.2; burst(s.x, s.y, 30, '#f0e8ff', 180, 'spark');
+      toast('CRUNCH! The Storm Hull rams the skiff! (' + (3 - s.hp) + ' of 3)', '#f0e8ff');
+      if (s.hp <= 0) { skiff8 = null; bolts8 = []; say(['The lantern-skiff splinters. The Grey Chandler is thrown into the sea... and the sea drags him down into the Hushwake\'s flooded hold.', 'Sorrel: "He has gone below! Into the hold! Wren, the barge is rolling, the water will rise and fall..."', 'Wren climbs the stern ladder once more and drops through a hatch into the dark.'], '', () => startFade(() => { startPhase8(3); loadArea('hw6', tc(8.5), tc(5)); })); }
+    } else { s.hurt = 0.6; boat.speed *= 0.3; boat.route = []; const b = Math.atan2(boat.y - s.y, boat.x - s.x); boat.x += Math.cos(b) * 22; boat.y += Math.sin(b) * 22; SFX.bump(); wpSay8(s.lit > 0 ? 'Too slow! Ram it at full sail.' : 'The Chandler\'s veil turns the ram aside. Wait for Sorrel\'s light!'); }
+  }
+}
+function phase3Done8(e) {
+  SFX.win();
+  say(['The Grey Chandler hauls himself out of the last puddle, veils torn, his candle-crown guttering.', 'The Grey Chandler: "Enough! If I must, I will drink every lantern on this barge... and her with them!"', 'He flees up through the hatch towards the cabin. Sorrel screams.'], '', () => startFade(() => { startPhase8(4); loadArea('hw7', tc(7.5), tc(9)); }));
+}
+function phase4Done8(e) {
+  S.flags.cgDone = true; S.act = Math.max(S.act || 0, 8); autosave('cgDone', true); SFX.win(); flash = 0.5; shake = 8;
+  for (const l of ents) if (l.t === 'lant8') { l.lit = false; burst(l.x, l.y - 34, 16, '#fff4d0', 140, 'spark'); }
+  say(['The last lantern goes dark. The Grey Chandler sinks to his knees, and his veils fall away.', 'Beneath them is an old keeper, thin as a candle-end, his hands shaking around a tiny flame.', 'The old keeper: "I only wanted the lights to stay... I was so afraid of the dark that I made it."', 'Sorrel kneels beside him and sings, softly. The hundred lanterns of the Hushwake rise from their hooks, one by one, and drift away over the sea, back to the beacons they were stolen from.', 'The keeper\'s little flame grows warm and gold. He smiles, and becomes light, and follows them.'], '', rescue8);
+}
+function rescue8() {
+  ents = ents.filter((q) => q.t !== 'chand');
+  say(['The wick-chains fall from Sorrel\'s wrists and melt like wax.', 'Sorrel: "Wren. You crossed a storm wall for me. I heard every step through the Moonlantern... thank you."', 'Pip zips round and round Sorrel\'s head, glowing so brightly it hurts to look at.', 'Sorrel: "Let\'s go home. Both of us."'], 'Sorrel', () => award('heart', () => startEpi8()));
+}
+
+// ---------- the epilogue ----------
+const EPI8 = [
+  ['The storm wall falls quiet. For the first time in years, the grey fog lifts from the Lantern Sea.', 'The Hush is gone. Morning comes up gold over a calm sea.'],
+  ['One by one, every lighthouse burns again: the Ember Isle light, the Second Flame on Highcairn, the Third on Wickstone...', '...and far to the west, the beacons of Vesperhold answer them.'],
+  ['Ports that had stood empty fill with ships. Brinewick\'s harbour is crowded with sails, and Tovin Hask races every one of them.'],
+  ['On Ember Isle, everyone comes together to celebrate: Marrow and Cora, Nettle and her stall, Tamsin with a brand new chart, Iven, Vesper Sael, and Old Bellows ringing every bell he owns.', 'Sorrel sings for them, and the whole island sings back.'],
+  ['When the lanterns are lit that night, Sorrel stands with Wren and Pip at the foot of the lighthouse.', 'Sorrel: "Vesperhold is a long sail west. But the sea is open now. Come and find me, any time you like."', 'THE END. Thank you for playing Lanternsea.', 'Your adventure continues: the whole Lantern Sea is calm and open to explore.'],
+];
+function startEpi8() { epi8 = { on: true, p: 0, t: 0 }; mood = 'title'; S.flags.peace = true; autosave('peace', true); runEpi8(0); }
+function runEpi8(i) {
+  if (i >= EPI8.length) { finishEpi8(); return; }
+  epi8.p = i; epi8.t = 0; say(EPI8[i], '', () => runEpi8(i + 1));
+}
+function finishEpi8() {
+  S.flags.epilogue = true; S.hearts = S.maxHearts; autosave('epilogue', true);
+  startFade(() => { epi8.on = false; loadArea('ember', tc(11), tc(15)); toast('The festival goes on! Explore the calm Lantern Sea as long as you like.', '#ffe8b0'); });
+}
+const FEST8 = [
+  { name: 'Princess Sorrel', kind: 'girl', look: ['#d8ccff', '#4a3a8a'], talk: 'f8_sorrel', lines: ['Sorrel: "Ember Isle is so warm! I could stay for a hundred festivals."', 'Sorrel: "When you are ready, sail west. Vesperhold will light every lamp for you."'] },
+  { name: 'Marrow', kind: 'sailor', look: ['#6a8aa0', '#2a3a4e'], talk: 'f8_marrow', lines: ['Marrow: "My Gull\'s Wing crossed a storm wall and rammed a ghost ship. Ha! Best loan I ever made."'] },
+  { name: 'Cora', kind: 'girl', look: ['#e8a0a0', '#8a3a4a'], talk: 'f8_cora', lines: ['Cora: "The reefs are full of fish again. The whole sea feels like it is breathing out."'] },
+  { name: 'Nettle', kind: 'trader', look: ['#a07a4a', '#5a3a1e'], talk: 'f8_nettle', lines: ['Nettle: "Festival prices! Well. Festival-ish prices. Honest prices, at any rate."'] },
+  { name: 'Tamsin', kind: 'girl', look: ['#3aa0a0', '#1e4a5e'], talk: 'f8_tamsin', lines: ['Tamsin: "The fog is gone, so I can finally chart the whole western sea. Father would be so proud."'] },
+  { name: 'Tovin Hask', kind: 'sailor', look: ['#c8483a', '#5a1e1a'], talk: 'f8_tovin', lines: ['Tovin: "Race you to Brinewick. No? Next festival, then. I will win that one."'] },
+  { name: 'Iven', kind: 'sailor', look: ['#8a6a4a', '#3a2a1a'], talk: 'f8_iven', lines: ['Iven: "Both of you back in one piece. Debt paid, and then some."'] },
+  { name: 'Vesper Sael', kind: 'trader', look: ['#6a8a5a', '#2a3a24'], talk: 'f8_vesper', lines: ['Vesper: "The marsh lights went home with the lanterns. Morrowfen has never been so bright."'] },
+];
+function festival8() {
+  const sp = A.def.spawn; let k = 0;
+  const spots = []; for (let r = 2; r <= 7 && spots.length < FEST8.length; r++) for (let dy = -r; dy <= r && spots.length < FEST8.length; dy++) for (let dx = -r; dx <= r && spots.length < FEST8.length; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || (dx + dy) % 2) continue; const tx = sp[0] + dx, ty = sp[1] + dy;
+    if (solid(tx, ty) || solid(tx, ty + 1) || spots.some((s) => Math.abs(s[0] - tx) + Math.abs(s[1] - ty) < 2)) continue; spots.push([tx, ty]);
+  }
+  const have = new Set(ents.filter((e) => e.t === 'npc').map((e) => e.name));
+  for (const f of FEST8) { if (have.has(f.name)) continue; const s = spots[k++]; if (!s) break; ents.push({ t: 'npc', tx: s[0], ty: s[1], x: tc(s[0]), y: (s[1] + 1) * T - 6, name: f.name, kind: f.kind, look: f.look, talk: f.talk }); A.occ[s[1] * A.w + s[0]] = 2; }
+  A.fest8 = spots.slice(0, FEST8.length);
+}
+function expTalk8(n) {
+  const f = FEST8.find((q) => q.talk === n.talk); if (!f) return false;
+  say(f.lines, f.name); return true;
+}
+
+// ---------- drawing ----------
+function drawEnt8(e) {
+  const x = e.x, y = e.y;
+  if (e.t === 'lant8') {
+    const on = e.lit || e.flash > 0; shadow(ctx, x, y, 10, 4, 0.6);
+    ctx.fillStyle = '#2a2230'; ctx.fillRect(x - 2, y - 30, 4, 30); ctx.fillStyle = '#4a4052'; ctx.fillRect(x - 6, y - 2, 12, 3);
+    ctx.fillStyle = '#3a3240'; ctx.fillRect(x - 7, y - 44, 14, 3); ctx.fillRect(x - 6, y - 26, 12, 2);
+    const g = ctx.createLinearGradient(x - 6, 0, x + 6, 0); g.addColorStop(0, on ? '#8a86a0' : '#2a2632'); g.addColorStop(0.5, on ? '#f4f0ff' : '#4a4652'); g.addColorStop(1, on ? '#8a86a0' : '#2a2632');
+    ctx.fillStyle = g; ctx.fillRect(x - 5, y - 41, 10, 15); ctx.strokeStyle = '#1a141e'; ctx.lineWidth = 1; ctx.strokeRect(x - 5, y - 41, 10, 15); ctx.beginPath(); ctx.moveTo(x, y - 41); ctx.lineTo(x, y - 26); ctx.stroke();
+    if (on) { glow(ctx, x, y - 34, 42, 'rgba(225,220,255,0.85)', 0.6 + 0.2 * Math.sin(time * 5 + e.tx) + (e.flash || 0)); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(x, y - 33, 2, 3.5 + Math.sin(time * 9 + e.tx), 0, 0, TAU); ctx.fill(); }
+    if (e.snuff > 0) { ctx.strokeStyle = 'rgba(40,30,50,0.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y - 34, 14, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - e.snuff)); ctx.stroke(); }
+  } else if (e.t === 'pipe8') {
+    shadow(ctx, x, y, 9, 4, 0.6); const g = ctx.createLinearGradient(x - 5, 0, x + 5, 0); g.addColorStop(0, '#6a4a1a'); g.addColorStop(0.5, '#e8c070'); g.addColorStop(1, '#6a4a1a');
+    ctx.fillStyle = g; ctx.fillRect(x - 3, y - 26, 6, 26); ctx.beginPath(); ctx.ellipse(x + 2, y - 28, 8, 6, -0.4, 0, TAU); ctx.fill(); ctx.fillStyle = '#2a1a08'; ctx.beginPath(); ctx.ellipse(x + 3, y - 28, 5, 3.5, -0.4, 0, TAU); ctx.fill();
+    if (e.ring > 0 || (A.hum && A.hum.play >= 0)) glow(ctx, x + 3, y - 28, 24, 'rgba(220,210,255,0.8)', 0.5);
+  } else if (e.t === 'tender') drawTender8(e);
+  else if (e.t === 'chand') drawChand8(e);
+  else if (e.t === 'cbolt') glow(ctx, e.x, e.y, 14, 'rgba(210,220,255,0.9)', 1);
+}
+function drawTender8(e) {
+  const x = e.x, y = e.y, bob = Math.sin(e.ph * 3) * 1.5, bl = e.blind > 0;
+  shadow(ctx, x, y + 1, 11, 4, 0.6);
+  ctx.save(); if (e.hurt > 0 && Math.floor(e.hurt * 20) % 2) ctx.globalAlpha = 0.5;
+  const g = ctx.createLinearGradient(x - 10, 0, x + 10, 0); g.addColorStop(0, '#3a3644'); g.addColorStop(0.5, '#7a7488'); g.addColorStop(1, '#2a2632');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - 10, y); ctx.quadraticCurveTo(x - 11, y - 18 + bob, x - 6, y - 26 + bob); ctx.quadraticCurveTo(x, y - 32 + bob, x + 6, y - 26 + bob); ctx.quadraticCurveTo(x + 11, y - 18 + bob, x + 10, y); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#0c0a10'; ctx.beginPath(); ctx.ellipse(x, y - 23 + bob, 4.5, 3.5, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = bl ? '#c8c0d0' : '#e8e4ff'; ctx.fillRect(x - 2.5, y - 24 + bob, 1.5, 1.5); ctx.fillRect(x + 1, y - 24 + bob, 1.5, 1.5);
+  const lx = x + (e.fx >= 0 ? 10 : -10), ly = y - 16 + bob; ctx.strokeStyle = '#2a2430'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(lx, ly - 8); ctx.lineTo(lx, ly - 3); ctx.stroke();
+  ctx.fillStyle = bl ? '#3a3640' : '#f8f4ff'; ctx.fillRect(lx - 3.5, ly - 3, 7, 9); ctx.strokeStyle = '#1a141e'; ctx.strokeRect(lx - 3.5, ly - 3, 7, 9);
+  if (bl) { ctx.strokeStyle = '#8a8494'; ctx.beginPath(); ctx.moveTo(lx - 3, ly - 2); ctx.lineTo(lx + 2, ly + 5); ctx.stroke(); } else glow(ctx, lx, ly + 1, 30, 'rgba(240,236,255,0.9)', 0.75 + 0.2 * Math.sin(time * 7 + x));
+  ctx.restore();
+  if (bl) { for (let i = 0; i < 3; i++) { const a = time * 4 + i * 2.1; ctx.fillStyle = '#fff4c0'; ctx.beginPath(); ctx.arc(x + Math.cos(a) * 8, y - 34 + Math.sin(a) * 3, 1.5, 0, TAU); ctx.fill(); } }
+}
+function drawChand8(e) {
+  if (e.ph === 3 && e.st !== 'die') return;
+  const x = e.x, y = e.y, sv = sightK > 0.01 ? sightK : 0;
+  let a = e.alpha === undefined ? 1 : e.alpha; if (e.ph === 4 && e.fake) a *= 1 - 0.65 * sv;
+  if (a <= 0.02) return;
+  shadow(ctx, x, y + 2, 18, 6, 0.6 * a);
+  ctx.save(); ctx.globalAlpha = a; if (e.hurt > 0 && Math.floor(e.hurt * 20) % 2) ctx.globalAlpha = a * 0.5;
+  const sw = Math.sin(time * 2) * 3, h = 54;
+  const g = ctx.createLinearGradient(x - 18, 0, x + 18, 0); g.addColorStop(0, '#3a3a46'); g.addColorStop(0.45, '#a8a6b4'); g.addColorStop(1, '#2a2a34');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - 18 - sw, y); ctx.quadraticCurveTo(x - 16, y - h * 0.6, x - 8, y - h); ctx.lineTo(x + 8, y - h); ctx.quadraticCurveTo(x + 16, y - h * 0.6, x + 18 + sw, y);
+  for (let i = 0; i < 6; i++) ctx.lineTo(x + 18 - i * 7.2 + Math.sin(time * 3 + i) * 2, y + (i % 2 ? 4 : -1)); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(220,218,230,0.35)'; ctx.beginPath(); ctx.moveTo(x - 10, y - h + 2); ctx.quadraticCurveTo(x - 20 - sw, y - h * 0.4, x - 14, y - 6); ctx.lineTo(x - 6, y - h * 0.5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#08060c'; ctx.beginPath(); ctx.ellipse(x, y - h + 10, 7, 9, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#d8d4e4'; ctx.fillRect(x - 3.5, y - h + 8, 2, 2); ctx.fillRect(x + 1.5, y - h + 8, 2, 2);
+  // candle crown
+  for (let i = -2; i <= 2; i++) { ctx.fillStyle = '#e8e0c8'; ctx.fillRect(x + i * 4 - 1, y - h - 6 + Math.abs(i), 2, 6); ctx.fillStyle = '#c8d4ff'; ctx.beginPath(); ctx.ellipse(x + i * 4, y - h - 8 + Math.abs(i), 1.3, 2.4 + Math.sin(time * 10 + i) * 0.6, 0, 0, TAU); ctx.fill(); }
+  // snuffer pole and lantern
+  const sx = x + 16, sy = y - 30 - (e.sw || 0) * 10; ctx.strokeStyle = '#4a4252'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(sx, y - 6); ctx.lineTo(sx + 6, sy - 26); ctx.stroke();
+  ctx.fillStyle = '#2a2430'; ctx.beginPath(); ctx.moveTo(sx + 2, sy - 26); ctx.lineTo(sx + 12, sy - 26); ctx.lineTo(sx + 7, sy - 36); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  if (!(e.ph === 4 && e.fake && sv > 0.3)) glow(ctx, x, y - h - 8, 26, 'rgba(200,210,255,0.8)', 0.55 * a);
+  if (e.ph === 4 && !e.fake && sv > 0.01) { glow(ctx, x, y - 28, 60, 'rgba(255,214,140,0.9)', 0.7 * sv); ctx.strokeStyle = 'rgba(255,224,160,' + (0.8 * sv).toFixed(2) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y + 2, 22, 8, 0, 0, TAU); ctx.stroke(); }
+  if (e.ph === 1 && chandExposed8(e)) { ctx.strokeStyle = 'rgba(255,240,200,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, y + 2, 20, 7, 0, 0, TAU); ctx.stroke(); }
+  if (e.st === 'lunge' && e.tm > 0.45) { ctx.strokeStyle = 'rgba(255,120,120,0.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(e.lx, e.ly); ctx.stroke(); }
+}
+function hw8Holes(hole) {
+  for (const e of ents) {
+    if (e.t === 'lant8') hole(e.x, e.y - 34, e.lit || e.flash > 0 ? (A.id === 'hw5' ? 120 : 95) : 22, e.lit ? 0.95 : 0.5);
+    else if (e.t === 'tender') hole(e.x, e.y - 16, e.blind > 0 ? 26 : 70, 0.8);
+    else if (e.t === 'chand' && e.ph !== 3) hole(e.x, e.y - 50, 40, 0.7);
+    else if (e.t === 'pipe8') hole(e.x, e.y - 26, 30, 0.5);
+  }
+  if (A.id === 'hw7' && !S.flags.cgDone) hole(tc(7.5), tc(1) + 6, 70, 0.9);
+  if (A.id === 'hw5') { hole(tc(7.5), tc(1), 60, 0.7); hole(tc(11.5), tc(1), 60, 0.7); }
+  if (A.pud) for (const p of A.pud) if (p[2] && lensK > 0.01) hole(tc(p[0]), tc(p[1]), 50, 0.7 * lensK);
+  if (lightning8 > 0.6 && !A.def.cabin) hole(hero.x, hero.y, 600, (lightning8 - 0.6) * 2);
+}
+
+// ---------- sea: the skiff fight (phase 2) and the calm seas after ----------
+function updShips8(dt) {
+  if (!ships8) { const em = SEA.islands.find((i) => i.id === 'ember') || { x: 560, y: 1880 }; ships8 = [[em.x + 260, em.y - 120, 220, 0.05, '#f4f0e4'], [em.x - 300, em.y + 160, 260, -0.04, '#e8604a'], [-2300, 1500, 330, 0.035, '#f4f0e4'], [-2300, 1500, 420, -0.03, '#4a8ae8'], [-3250, 650, 300, 0.04, '#f0d070'], [-4350, 1250, 360, -0.03, '#f4f0e4']].map((s, i) => ({ cx: s[0], cy: s[1], r: s[2], w: s[3], th: i * 1.3, col: s[4] })); }
+  for (const s of ships8) s.th += s.w * dt;
+}
+function drawShip8(x, y, a, col) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(3, 5, 22, 8, 0, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-20, -5); ctx.quadraticCurveTo(-34, -8, -46, -6); ctx.moveTo(-20, 5); ctx.quadraticCurveTo(-34, 8, -46, 6); ctx.stroke();
+  const g = ctx.createLinearGradient(0, -7, 0, 7); g.addColorStop(0, '#9a6a3a'); g.addColorStop(1, '#4a2a14'); ctx.fillStyle = g;
+  ctx.beginPath(); ctx.moveTo(-18, -6); ctx.lineTo(14, -6); ctx.quadraticCurveTo(24, 0, 14, 6); ctx.lineTo(-18, 6); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#c8a070'; ctx.fillRect(-15, -4, 26, 8);
+  ctx.restore();
+  ctx.save(); ctx.translate(x, y - 6); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, -26); ctx.quadraticCurveTo(14 + Math.sin(time * 2 + x) * 2, -14, 1, -2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.beginPath(); ctx.moveTo(0, -26); ctx.quadraticCurveTo(6, -14, 1, -2); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#4a2a14'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -28); ctx.lineTo(0, 0); ctx.stroke(); ctx.restore();
+}
+function drawSeaExp8(cx, cy, vw, vh) {
+  if (S.flags.peace && ships8) for (const s of ships8) { const x = s.cx + Math.cos(s.th) * s.r, y = s.cy + Math.sin(s.th) * s.r * 0.6; if (inView(x, y, 60, cx, cy, vw, vh)) drawShip8(x, y, s.th + (s.w > 0 ? Math.PI / 2 : -Math.PI / 2), s.col); }
+  const s = skiff8; if (!s) return;
+  if (!hushVisible7()) drawHushwake7();
+  ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.a);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(3, 6, 24, 9, 0, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(220,230,255,0.45)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-18, -6); ctx.quadraticCurveTo(-34, -10, -50, -8); ctx.moveTo(-18, 6); ctx.quadraticCurveTo(-34, 10, -50, 8); ctx.stroke();
+  const g = ctx.createLinearGradient(0, -8, 0, 8); g.addColorStop(0, '#3a3440'); g.addColorStop(1, '#0c0a10'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-20, -7); ctx.lineTo(14, -7); ctx.quadraticCurveTo(26, 0, 14, 7); ctx.lineTo(-20, 7); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  const fig = { t: 'chand', ph: 2, x: s.x, y: s.y - 2, alpha: s.hurt > 0 && Math.floor(s.hurt * 16) % 2 ? 0.4 : 1, st: 'move', hurt: 0 };
+  ctx.save(); ctx.translate(s.x, s.y); ctx.scale(0.75, 0.75); ctx.translate(-s.x, -s.y); drawChand8(fig); ctx.restore();
+  for (let i = 0; i < 4; i++) { const lx = s.x + Math.cos(s.a + i * 1.57) * 14, ly = s.y + Math.sin(s.a + i * 1.57) * 6; glow(ctx, lx, ly - 4, 12, 'rgba(220,214,255,0.9)', 0.7); }
+}
+function drawPost8() {
+  if (scene !== 'sea') return;
+  const s = skiff8; if (!s && !bolts8.length) return;
+  const z = seaZoom(), k = DPR * z;
+  ctx.save(); ctx.setTransform(k, 0, 0, k, Math.round(-cam.x * k), Math.round(-cam.y * k)); ctx.globalCompositeOperation = 'lighter';
+  if (s && s.lit > 0) { const p = hwPos7(); beam7(p.x - 50, p.y - 10, Math.atan2(s.y - p.y + 10, s.x - p.x + 50), dist(p.x - 50, p.y - 10, s.x, s.y) + 40, '255,228,170', 0.55, 36); glow(ctx, s.x, s.y, 60, 'rgba(255,236,190,0.9)', 0.7); ctx.strokeStyle = 'rgba(255,236,190,0.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(s.x, s.y, 30 + Math.sin(time * 8) * 3, 0, TAU); ctx.stroke(); }
+  for (const b of bolts8) { glow(ctx, b.x, b.y, 22, 'rgba(200,214,255,0.95)', 1); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(b.x, b.y, 3.5, 0, TAU); ctx.fill(); }
+  ctx.restore();
+}
+
+// ---------- screen-space: storm on the decks, the hold's Lens readout, the epilogue ----------
+function drawScene8() {
+  if (epi8.on) { drawEpi8(); return; }
+  if (!hw8()) return;
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (!A.def.cabin) {
+    ctx.strokeStyle = 'rgba(190,204,230,0.32)'; ctx.lineWidth = 1.1; ctx.beginPath();
+    for (let i = 0; i < 90; i++) { const sx = (i * 97.3 + time * 480 * (1 + (i % 3) * 0.2)) % (W + 60) - 30, sy = (i * 61.7 + time * 880) % (H + 40) - 20; ctx.moveTo(sx, sy); ctx.lineTo(sx - 6, sy + 17); }
+    ctx.stroke();
+    if (lightning8 > 0) { ctx.fillStyle = 'rgba(220,228,255,' + (0.22 * lightning8).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
+  }
+  if ((A.id === 'hw3' || A.id === 'hw6') && lensK > 0.01 && A.fl) {
+    const F = A.fl, lowD = A.id === 'hw6' ? 6.5 : 5.5, highD = A.id === 'hw6' ? 5.5 : 4.5, left = (F.high ? highD : lowD) - F.t;
+    ctx.globalAlpha = lensK; ctx.font = FONT(700, 14); ctx.textAlign = 'center'; const txt = F.high ? 'Hold FLOODED · drains in ' + left.toFixed(1) + 's' : 'Hold LOW · floods in ' + left.toFixed(1) + 's';
+    const w = ctx.measureText(txt).width + 24; ctx.fillStyle = 'rgba(30,20,60,0.75)'; rr(W / 2 - w / 2, 58, w, 26, 13); ctx.fill(); ctx.fillStyle = F.high ? '#a8d8ff' : '#b8ffc8'; ctx.fillText(txt, W / 2, 76);
+    ctx.globalAlpha = 1;
+  }
+  if (A.id === 'hw7' && S.flags.cg === 4 && !S.flags.cgDone) {
+    const n = litCount8(); ctx.font = FONT(700, 13); ctx.textAlign = 'center'; const txt = 'Lanterns lit: ' + n + ' / 8' + (n <= 2 ? '  ·  STRIKE!' : '');
+    const w = ctx.measureText(txt).width + 24; ctx.fillStyle = 'rgba(30,20,50,0.7)'; rr(W / 2 - w / 2, 58, w, 24, 12); ctx.fill(); ctx.fillStyle = n <= 2 ? '#ffe8a0' : '#e0dcff'; ctx.fillText(txt, W / 2, 75);
+  }
+  ctx.restore();
+}
+function epiSea8(g, y0, h, tint, sparkle) {
+  const sg = g.createLinearGradient(0, y0, 0, y0 + h); sg.addColorStop(0, tint[0]); sg.addColorStop(1, tint[1]); g.fillStyle = sg; g.fillRect(0, y0, W, h);
+  g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 1.2;
+  for (let i = 0; i < 40; i++) { const yy = y0 + 6 + (i * 37 % h), xx = ((i * 131 + time * (12 + (i % 5) * 4)) % (W + 80)) - 40, l = 14 + (i % 4) * 10 * (yy - y0) / h; g.beginPath(); g.moveTo(xx, yy); g.quadraticCurveTo(xx + l / 2, yy - 2, xx + l, yy); g.stroke(); }
+  if (sparkle) { g.fillStyle = sparkle; for (let i = 0; i < 26; i++) { const xx = W * 0.5 + Math.sin(i * 7.1) * W * 0.12 * (1 + i / 26), yy = y0 + 4 + i * h / 30; const a = 0.5 + 0.5 * Math.sin(time * 4 + i * 1.7); g.globalAlpha = a; g.fillRect(xx - 6 - i, yy, 12 + i * 2, 1.5); } g.globalAlpha = 1; }
+}
+function epiIsle8(g, x, y, w, h, col) { g.fillStyle = col; g.beginPath(); g.moveTo(x - w, y); g.quadraticCurveTo(x - w * 0.6, y - h, x - w * 0.1, y - h * 1.05); g.quadraticCurveTo(x + w * 0.5, y - h * 0.9, x + w, y); g.closePath(); g.fill(); }
+function epiTower8(g, x, y, s, lit, col, ang) {
+  if (lit) { g.save(); g.globalCompositeOperation = 'lighter'; for (const d of [-1, 1]) { const a = ang + (d < 0 ? Math.PI : 0), L = W * 0.45; const gr = g.createLinearGradient(x, y - 26 * s, x + Math.cos(a) * L, y - 26 * s + Math.sin(a) * L * 0.2); gr.addColorStop(0, 'rgba(' + col + ',0.55)'); gr.addColorStop(1, 'rgba(' + col + ',0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(x, y - 26 * s); g.lineTo(x + Math.cos(a) * L, y - 26 * s + Math.sin(a) * L * 0.2 - 30 * s); g.lineTo(x + Math.cos(a) * L, y - 26 * s + Math.sin(a) * L * 0.2 + 30 * s); g.closePath(); g.fill(); } g.restore(); }
+  g.fillStyle = '#2a2430'; g.beginPath(); g.moveTo(x - 5 * s, y); g.lineTo(x - 3.5 * s, y - 24 * s); g.lineTo(x + 3.5 * s, y - 24 * s); g.lineTo(x + 5 * s, y); g.fill();
+  g.fillStyle = '#e8e0d0'; for (let i = 0; i < 3; i++) g.fillRect(x - 4.5 * s + i * 0.4 * s, y - (6 + i * 7) * s, (9 - i * 0.8) * s, 2 * s);
+  if (lit) { const gl = g.createRadialGradient(x, y - 26 * s, 0, x, y - 26 * s, 18 * s); gl.addColorStop(0, 'rgba(' + col + ',1)'); gl.addColorStop(1, 'rgba(' + col + ',0)'); g.fillStyle = gl; g.beginPath(); g.arc(x, y - 26 * s, 18 * s, 0, TAU); g.fill(); }
+}
+function drawEpi8() {
+  const g = ctx, p = epi8.p, t = epi8.t; g.save(); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const hz = H * 0.56;
+  if (p === 0) {
+    const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, '#3a3a7a'); sky.addColorStop(0.45, '#c87a8a'); sky.addColorStop(0.8, '#ffc07a'); sky.addColorStop(1, '#ffe8b0'); g.fillStyle = sky; g.fillRect(0, 0, W, hz);
+    const sy = hz - Math.min(1, t / 6) * H * 0.14; const sun = g.createRadialGradient(W / 2, sy, 4, W / 2, sy, H * 0.5); sun.addColorStop(0, 'rgba(255,250,220,1)'); sun.addColorStop(0.12, 'rgba(255,230,150,0.9)'); sun.addColorStop(0.4, 'rgba(255,180,100,0.25)'); sun.addColorStop(1, 'rgba(255,180,100,0)'); g.fillStyle = sun; g.fillRect(0, 0, W, hz);
+    g.fillStyle = '#fff6d8'; g.beginPath(); g.arc(W / 2, sy, H * 0.07, 0, TAU); g.fill();
+    g.save(); g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + (i - 4) * 0.22 + Math.sin(time * 0.3 + i) * 0.02; g.fillStyle = 'rgba(255,220,160,0.06)'; g.beginPath(); g.moveTo(W / 2, sy); g.lineTo(W / 2 + Math.cos(a - 0.05) * W, sy + Math.sin(a - 0.05) * W); g.lineTo(W / 2 + Math.cos(a + 0.05) * W, sy + Math.sin(a + 0.05) * W); g.fill(); } g.restore();
+    epiSea8(g, hz, H - hz, ['#e8a070', '#2a3a6a'], 'rgba(255,240,190,0.9)');
+    for (let i = 0; i < 7; i++) { const fx = (i * W / 5 + t * 50 * (1 + i % 3)) % (W * 1.6) - W * 0.3, fy = hz - 20 + (i % 3) * 30, a = Math.max(0, 0.55 - t * 0.06); g.globalAlpha = a; g.drawImage(lightSpr('230,226,236'), fx - 160, fy - 50, 320, 100); } g.globalAlpha = 1;
+  } else if (p === 1) {
+    const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, '#0e1430'); sky.addColorStop(1, '#3a3a6a'); g.fillStyle = sky; g.fillRect(0, 0, W, hz);
+    g.fillStyle = '#fff'; for (let i = 0; i < 60; i++) { g.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(time + i)); g.fillRect((i * 173) % W, (i * 97) % (hz * 0.8), 1.5, 1.5); } g.globalAlpha = 1;
+    epiSea8(g, hz, H - hz, ['#2a3060', '#0a1028'], null);
+    const isl = [[W * 0.15, 0.8, '255,214,120'], [W * 0.4, 0.6, '220,230,255'], [W * 0.64, 0.7, '255,236,180'], [W * 0.88, 0.5, '230,220,255']];
+    isl.forEach((q, i) => { epiIsle8(g, q[0], hz + 4, 70 * q[1] + 30, 34 * q[1] + 10, '#12162a'); epiTower8(g, q[0], hz - 26 * q[1], 1.2 + q[1], t > i * 0.9, q[2], time * 0.6 + i); });
+  } else if (p === 2) {
+    const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, '#6ab8f0'); sky.addColorStop(1, '#d8f0ff'); g.fillStyle = sky; g.fillRect(0, 0, W, hz);
+    for (let i = 0; i < 4; i++) { g.globalAlpha = 0.85; g.drawImage(lightSpr('255,255,255'), ((i * 260 + time * 10) % (W + 300)) - 150, 30 + i * 18, 220, 60); } g.globalAlpha = 1;
+    epiSea8(g, hz, H - hz, ['#4ab0d8', '#1a5a9a'], 'rgba(255,255,255,0.7)');
+    g.fillStyle = '#8a7a5a'; g.fillRect(0, hz - 6, W * 0.32, 10); for (let i = 0; i < 6; i++) { const hx = 14 + i * 44; g.fillStyle = ['#e8d0a0', '#d8b080', '#f0e0c0'][i % 3]; g.fillRect(hx, hz - 46, 36, 40); g.fillStyle = ['#c84a3a', '#3a7ab0', '#4a9a5a'][i % 3]; g.beginPath(); g.moveTo(hx - 4, hz - 44); g.lineTo(hx + 18, hz - 64); g.lineTo(hx + 40, hz - 44); g.fill(); g.fillStyle = '#4a3a2a'; g.fillRect(hx + 13, hz - 22, 9, 16); }
+    g.fillStyle = '#6a4a2a'; g.fillRect(W * 0.3, hz + 10, W * 0.25, 7); for (let i = 0; i < 7; i++) g.fillRect(W * 0.3 + i * W * 0.04, hz + 10, 3, 20);
+    [[0.42, 0.72, '#f4f0e4'], [0.58, 0.8, '#e8604a'], [0.72, 0.66, '#f4f0e4'], [0.86, 0.78, '#4a8ae8'], [0.5, 0.92, '#f0d070']].forEach((q, i) => { const x = W * q[0] + Math.sin(time * 0.4 + i) * 10, y = H * q[1] + Math.sin(time * 1.3 + i) * 2, s = 1.2 + (q[1] - 0.6) * 2; g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = 'rgba(0,0,0,0.2)'; g.beginPath(); g.ellipse(2, 4, 22, 5, 0, 0, TAU); g.fill(); g.fillStyle = '#7a4a24'; g.beginPath(); g.moveTo(-20, -4); g.lineTo(20, -4); g.lineTo(14, 4); g.lineTo(-14, 4); g.fill(); g.strokeStyle = '#4a2a14'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, -4); g.lineTo(0, -40); g.stroke(); g.fillStyle = q[2]; g.beginPath(); g.moveTo(1, -38); g.quadraticCurveTo(18 + Math.sin(time * 2 + i) * 2, -22, 1, -6); g.fill(); g.restore(); });
+    g.strokeStyle = '#fff'; g.lineWidth = 1.5; for (let i = 0; i < 4; i++) { const x = (i * 211 + time * 40) % W, y = 40 + i * 22 + Math.sin(time * 2 + i) * 6, f = Math.sin(time * 9 + i) * 4; g.beginPath(); g.moveTo(x - 7, y + f); g.quadraticCurveTo(x - 3, y - 3, x, y); g.quadraticCurveTo(x + 3, y - 3, x + 7, y + f); g.stroke(); }
+  } else if (p === 3) {
+    const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#78c8f8'); sky.addColorStop(0.55, '#c8ecff'); sky.addColorStop(0.56, '#e8d8a0'); sky.addColorStop(1, '#c8b070'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    epiSea8(g, H * 0.36, H * 0.18, ['#58b8e0', '#3a98c8'], 'rgba(255,255,255,0.7)');
+    const gr = g.createLinearGradient(0, H * 0.54, 0, H); gr.addColorStop(0, '#8ac858'); gr.addColorStop(1, '#4a8a34'); g.fillStyle = gr; g.fillRect(0, H * 0.54, W, H * 0.46);
+    for (let s = 0; s < 2; s++) { g.strokeStyle = '#5a3a1a'; g.lineWidth = 1.5; g.beginPath(); const y = H * (0.2 + s * 0.1); g.moveTo(0, y); for (let x = 0; x <= W; x += 20) g.lineTo(x, y + Math.sin(x / W * Math.PI) * 30); g.stroke(); for (let x = 20; x < W; x += 40) { const yy = y + Math.sin(x / W * Math.PI) * 30; g.fillStyle = ['#e84a3a', '#f0c040', '#4a9ae8', '#5ac06a'][(x / 40 + s) % 4 | 0]; g.beginPath(); g.moveTo(x - 8, yy); g.lineTo(x + 8, yy); g.lineTo(x, yy + 14); g.fill(); glow(g, x, yy + 8, 14, 'rgba(255,220,140,0.6)', 0.3); } }
+    const cast = [[0.12, ['#6a8aa0', '#2a3a4e'], 'sailor'], [0.22, ['#e8a0a0', '#8a3a4a'], 'girl'], [0.32, ['#a07a4a', '#5a3a1e'], 'trader'], [0.42, ['#3aa0a0', '#1e4a5e'], 'girl'], [0.58, ['#c8483a', '#5a1e1a'], 'sailor'], [0.68, ['#8a6a4a', '#3a2a1a'], 'sailor'], [0.78, ['#6a8a5a', '#2a3a24'], 'trader'], [0.88, ['#b8a888', '#5a4a3a'], 'trader']];
+    g.save(); const sc = H / 210; cast.forEach((c, i) => { g.save(); g.translate(W * c[0], H * 0.84 - Math.abs(Math.sin(time * 4 + i)) * 4); g.scale(sc, sc); drawNPC(g, { x: 0, y: 0, kind: c[2], look: c[1] }); g.restore(); });
+    g.save(); g.translate(W * 0.5, H * 0.8); g.scale(sc * 1.1, sc * 1.1); drawNPC(g, { x: 0, y: 0, kind: 'girl', look: ['#d8ccff', '#4a3a8a'] }); g.restore(); g.restore();
+    for (let i = 0; i < 40; i++) { const x = (i * 83 + Math.sin(i) * 40) % W, y = ((i * 47 + time * (30 + i % 20)) % (H * 0.9)); g.fillStyle = ['#e84a3a', '#f0c040', '#4a9ae8', '#5ac06a', '#fff'][i % 5]; g.save(); g.translate(x, y); g.rotate(time * 3 + i); g.fillRect(-2, -1, 4, 2); g.restore(); }
+  } else {
+    const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, '#2a2a5a'); sky.addColorStop(0.6, '#a85a6a'); sky.addColorStop(1, '#ff9a5a'); g.fillStyle = sky; g.fillRect(0, 0, W, hz);
+    epiSea8(g, hz, H - hz, ['#d8805a', '#1a2a4a'], 'rgba(255,200,140,0.8)');
+    epiIsle8(g, W * 0.3, hz + 10, W * 0.3, H * 0.12, '#1a1424');
+    epiTower8(g, W * 0.3, hz - H * 0.1, 2.4, true, '255,224,160', time * 0.5);
+    const sc = H / 200; g.save(); g.translate(W * 0.36, hz - 2); g.scale(sc, sc); drawNPC(g, { x: 0, y: 0, kind: 'girl', look: ['#d8ccff', '#4a3a8a'] }); g.restore();
+    g.save(); g.translate(W * 0.42, hz - 2); g.scale(sc, sc); drawNPC(g, { x: 0, y: 0, kind: 'girl', look: ['#4a7ac8', '#1e3a6a'] }); g.restore();
+    glow(g, W * 0.45, hz - 30 * sc + Math.sin(time * 3) * 4, 16 * sc, 'rgba(255,240,180,0.9)', 0.9);
+    if (dialog && dialog.i >= 2) { g.font = FONT(800, Math.round(H * 0.11)); g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillText('THE END', W * 0.7 + 3, H * 0.3 + 3); g.fillStyle = '#fff2d0'; g.fillText('THE END', W * 0.7, H * 0.3); }
+  }
+  const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.4, W / 2, H / 2, Math.max(W, H) * 0.75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.45)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  g.restore();
+}
+function festGround8() {
+  if (!A || A.id !== 'ember' || !S.flags.peace || !A.fest8) return;
+  const sp = A.def.spawn, cx = tc(sp[0]), cy = tc(sp[1]);
+  for (let s = 0; s < 2; s++) {
+    const y0 = cy - 90 + s * 150, x0 = cx - 150, x1 = cx + 150;
+    ctx.strokeStyle = '#5a3a1a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(cx, y0 + 26, x1, y0); ctx.stroke();
+    ctx.fillStyle = '#3a2a1a'; ctx.fillRect(x0 - 2, y0, 4, 40); ctx.fillRect(x1 - 2, y0, 4, 40); shadow(ctx, x0, y0 + 40, 6, 2, 0.5); shadow(ctx, x1, y0 + 40, 6, 2, 0.5);
+    for (let i = 1; i < 12; i++) { const u = i / 12, x = lerp(x0, x1, u), y = y0 + 4 * u * (1 - u) * 26; ctx.fillStyle = ['#e84a3a', '#f0c040', '#4a9ae8', '#5ac06a'][i % 4]; ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 10); ctx.fill(); if (i % 3 === 0) glow(ctx, x, y + 14, 16, 'rgba(255,220,150,0.7)', 0.4 + 0.2 * Math.sin(time * 3 + i)); }
+  }
+  if (Math.random() < 0.3) part({ x: cx + rnd(-140, 140), y: cy + rnd(-100, 60), z: rnd(30, 60), vx: rnd(-10, 10), vz: -10, g: 0, life: 2, max: 2, size: 2, col: ['#e84a3a', '#f0c040', '#4a9ae8', '#5ac06a'][Math.floor(Math.random() * 4)], type: 'dot' });
+}
+
 
 // ===================== UPDATE: AREA =====================
 const HERO_SPEED = 92;
@@ -4903,7 +5678,7 @@ function updateArea(dt) {
     if (!busy) {
       const ex = A.def.exits && A.def.exits[tch];
       if (ex) { startFade(() => loadArea(ex.to, tc(ex.x), tc(ex.y))); }
-      else if (tch === 'E') { if (A.def.timed) startFade(() => enterSea('temple')); else if (A.id === 'grotto') startFade(() => loadArea('coral', tc(11), tc(4) + 6)); }
+      else if (tch === 'E') { if (A.def.timed) startFade(() => enterSea('temple')); else if (A.id === 'grotto') startFade(() => loadArea('coral', tc(11), tc(4) + 6)); else if (A.def.hw8) startFade(() => hwLeave8()); }
     }
   }
   // timed dungeon
@@ -5107,6 +5882,7 @@ function seaHurt(x, y, msg) {
   boat.inv = 1.5; boat.route = []; boat.speed = 0; const a = Math.atan2(boat.y - y, boat.x - x); boat.x += Math.cos(a) * 20; boat.y += Math.sin(a) * 20;
   S.hearts = Math.max(0, S.hearts - 1); SFX.bump(); shake = 6; flash = 0.2; toast(msg, '#ffb0a0');
   for (let i = 0; i < 12; i++) { const b = rnd(TAU), l = rnd(0.4, 0.8); part({ x: boat.x, y: boat.y, z: 5, vx: Math.cos(b) * 60, vy: Math.sin(b) * 40, vz: rnd(40, 90), g: 200, life: l, max: l, size: rnd(1.5, 3), col: '#e8f8ff', type: 'dot' }); }
+  if (S.hearts <= 0 && bossRetry8()) return;
   if (S.hearts <= 0) say(['The Gull\'s Wing is battered... Marrow tows you home to Ember Isle.'], '', () => { S.hearts = S.maxHearts; startFade(() => enterSea('ember')); });
 }
 function nearDock() {
@@ -5490,7 +6266,7 @@ function renderDark(th) {
   const dw = Math.ceil(W / 2), dh = Math.ceil(H / 2);
   if (!darkC || darkC.width !== dw || darkC.height !== dh) darkC = mkCanvas(dw, dh);
   const g = darkC.getContext('2d'); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, dw, dh);
-  g.fillStyle = A.def.cis ? 'rgba(2,10,20,0.68)' : A.def.spire ? 'rgba(8,10,24,0.6)' : th === 'cave' ? 'rgba(2,10,12,0.72)' : 'rgba(4,3,14,0.84)'; g.fillRect(0, 0, dw, dh);
+  g.fillStyle = A.def.cis ? 'rgba(2,10,20,0.68)' : A.def.hw8 ? 'rgba(6,6,20,0.72)' : A.def.spire ? 'rgba(8,10,24,0.6)' : th === 'cave' ? 'rgba(2,10,12,0.72)' : 'rgba(4,3,14,0.84)'; g.fillRect(0, 0, dw, dh);
   g.globalCompositeOperation = 'destination-out';
   const hole = (x, y, r, a) => { const sx = (x - cam.x) * zoom / 2, sy = (y - cam.y) * zoom / 2, sr = r * zoom / 2; if (sx < -sr || sy < -sr || sx > dw + sr || sy > dh + sr) return; g.globalAlpha = a === undefined ? 1 : a; g.drawImage(TEX.glow, sx - sr, sy - sr, sr * 2, sr * 2); };
   const lr = (A.def.timed ? 70 + 100 * clamp(lantern / S.lanternMax, 0, 1) : 120) * (S.flags.rig ? 1.3 : 1);
@@ -5498,7 +6274,7 @@ function renderDark(th) {
   for (const t of A.torches) { const f = 1 + Math.sin(time * 9 + t[0]) * 0.05 + Math.random() * 0.04; hole(t[0], t[1] + 14, 100 * f); }
   for (let ty = 0; ty < A.h; ty++) for (let tx = 0; tx < A.w; tx++) { const c = A.tiles[ty][tx]; if (c === 'o') hole(tc(tx), tc(ty), 46, 0.8); else if (c === 'S') hole(tc(tx), tc(ty), 50, 0.8); else if (c === 'E' || c === 'v' || c === '^') hole(tc(tx), tc(ty), 40, 0.6); else if (c === '~' && th === 'cave' && (tx + ty) % 3 === 0) hole(tc(tx), tc(ty), 30, 0.5); }
   for (const e of ents) { if (e.t === 'shard') hole(e.x, e.y - 14, 50); else if (e.t === 'guard') hole(e.x, e.y - 30, 60, 0.9); else if (e.t === 'portal') hole(e.x, e.y, 70); else if (e.t === 'chest' && e.reveal) hole(e.x, e.y - 20, 70); else if (e.t === 'boss' && e.state !== 'sleep') hole(e.x, e.y - 10, 80, 0.7); else if (e.t === 'enemy' && e.kind === 'bat') hole(e.x, e.y - 18, 20, 0.5); }
-  if (A.def.cis) cisHoles(hole); else if (A.def.spire) spireHoles(hole); else if (A.def.ht6) ht6Holes(hole);
+  if (A.def.cis) cisHoles(hole); else if (A.def.hw8) hw8Holes(hole); else if (A.def.spire) spireHoles(hole); else if (A.def.ht6) ht6Holes(hole);
   hole(pip.x, pip.y - 26, 46, 0.8);
   if (disc) hole(disc.x, disc.y, 40); for (const b of bombs) hole(b.x, b.y - 10, 34);
   for (const p of parts) if (p.type === 'fire') hole(p.x, p.y - p.z, 30, 0.3);
@@ -5648,7 +6424,7 @@ function renderSea() {
   { const zz = seaZoom(); drawHushFog(cam.x, cam.y, W / zz, H / zz); }
   for (let i = 0; i < 5; i++) { const a = time * 0.4 + i * 1.3, gx = boat.x + Math.cos(a) * (180 + i * 30), gy = boat.y + Math.sin(a * 0.8) * (140 + i * 20) - 60, f = Math.sin(time * 8 + i) * 3; ctx.fillStyle = 'rgba(0,20,50,0.18)'; ctx.beginPath(); ctx.ellipse(gx + 30, gy + 50, 5, 2, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(gx - 6, gy - f); ctx.quadraticCurveTo(gx - 3, gy - 3, gx, gy); ctx.quadraticCurveTo(gx + 3, gy - 3, gx + 6, gy - f); ctx.stroke(); }
   drawNight2('sea');
-  drawPost6(); drawPost7();
+  drawPost6(); drawPost7(); drawPost8();
   drawHushSeaHaze();
   screenGrade(false);
 }
@@ -5718,6 +6494,7 @@ function drawButtons() {
   }
 }
 function drawHUD() {
+  if (epi8.on) { if (dialog) drawDialog(); return; }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.textBaseline = 'alphabetic';
   if (scene === 'area' || scene === 'sea') {
     const hs = clamp(Math.min(W, H) * 0.05, 16, 22);
@@ -6487,12 +7264,12 @@ function update(dt) {
 function render() {
   ctx.imageSmoothingEnabled = true;
   if (scene === 'title') renderTitle();
-  else if (scene === 'area') { renderArea(); try { drawLandExp2(); drawHushLand(); drawMoonCall(); } catch (e) {} drawHUD(); drawLensHUD4(); }
-  else if (scene === 'sea') { renderSea(); try { if (lensK > 0.01) drawLensVignette(); } catch (e) {} drawHUD(); drawLensHUD4(); }
+  else if (scene === 'area') { renderArea(); try { drawLandExp2(); drawHushLand(); drawMoonCall(); } catch (e) {} drawScene8(); drawHUD(); drawLensHUD4(); }
+  else if (scene === 'sea') { renderSea(); try { if (lensK > 0.01) drawLensVignette(); } catch (e) {} drawScene8(); drawHUD(); drawLensHUD4(); }
   else if (scene === 'ending') renderEnding();
   drawTouchControls();
   try { drawItemRing(); } catch (e) { window.__ringErr = String(e && e.stack || e); }
-  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, exp7: { objective, drawPost7, drawSeaExp7, get nk(){return nightK()}, STORM, WICK, CROSS, WRECK7, ROPE7, BEAM2, BEAM3, HC_ISLE, crossOK, hushMissing, hwPos7, hushVisible7, tideTurnIn, get hold(){return hold7}, get ents(){return ents} }, get fatal(){return fatalErr ? String(fatalErr.stack || fatalErr) : null}, exp6: { get ents(){return ents}, get A(){return A}, get w(){return ents.find(e=>e.t==='wprime')}, get shades(){return ents.filter(e=>e.t==='wshade'&&!e.dead)}, get race(){return race6}, get sight(){return sightOn}, toggleSight, SOUND, SND_HEART, SND_SHRINE, SND_WRECK, sndQ, soundOpen, get lantern(){return lantern}, set lantern(v){lantern=v}, get pc(){return wpPoolCd} }, exp5: { get ents(){return ents}, get A(){return A}, get beams(){return spBeams}, get roc(){return ents.find(e=>e.t==='roc')}, get disc(){return disc}, spBeamHits, rocSheltered, GALE }, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools, X3, trailDone, get anchors() { return anchors; } }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__g.exp4 = { get lensOn() { return lensOn; }, toggleLens, turnWheel, cisGateOpen, LCACHE, get maw() { return ents.find((q) => q.t === 'maw'); }, get ents() { return ents; }, get A() { return A; }, get bombs() { return bombs; }, get hero() { return hero; }, tideTurnIn, mawHit, nearestInteract, interact, solid }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
+  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, exp8: { get skiff(){return skiff8}, get lens(){return lensOn}, get sight(){return sightOn}, get sing(){return sing8T}, get ents(){return ents}, get A(){return A}, get epi(){return epi8}, get flood(){return A && A.fl}, startSeaPhase8, restartPhase8, startPhase8, hwPos7, litCount8, bossRetry8, objective: expObjective8, finishEpi8 }, exp7: { objective, drawPost7, drawSeaExp7, get nk(){return nightK()}, STORM, WICK, CROSS, WRECK7, ROPE7, BEAM2, BEAM3, HC_ISLE, crossOK, hushMissing, hwPos7, hushVisible7, tideTurnIn, get hold(){return hold7}, get ents(){return ents} }, get fatal(){return fatalErr ? String(fatalErr.stack || fatalErr) : null}, exp6: { get ents(){return ents}, get A(){return A}, get w(){return ents.find(e=>e.t==='wprime')}, get shades(){return ents.filter(e=>e.t==='wshade'&&!e.dead)}, get race(){return race6}, get sight(){return sightOn}, toggleSight, SOUND, SND_HEART, SND_SHRINE, SND_WRECK, sndQ, soundOpen, get lantern(){return lantern}, set lantern(v){lantern=v}, get pc(){return wpPoolCd} }, exp5: { get ents(){return ents}, get A(){return A}, get beams(){return spBeams}, get roc(){return ents.find(e=>e.t==='roc')}, get disc(){return disc}, spBeamHits, rocSheltered, GALE }, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools, X3, trailDone, get anchors() { return anchors; } }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__g.exp4 = { get lensOn() { return lensOn; }, toggleLens, turnWheel, cisGateOpen, LCACHE, get maw() { return ents.find((q) => q.t === 'maw'); }, get ents() { return ents; }, get A() { return A; }, get bombs() { return bombs; }, get hero() { return hero; }, tideTurnIn, mawHit, nearestInteract, interact, solid }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
   try { drawGpHint(); } catch (e) {}
   if (fatalErr) drawFatal();
   try { drawGpDebug(); } catch (e) {}
@@ -6653,7 +7430,7 @@ function useSlot(dir) {
     if (scene !== 'area') { toast('Bombs only work on land', '#cfd8ff'); return; }
     placeBomb();
   } else if (it === 'lantern') {
-    if (expLantern7() || expLantern6()) return;
+    if (expLantern8() || expLantern7() || expLantern6()) return;
     if (scene === 'area' && A && A.def.timed) toast('Moonlantern: ' + fmtTime(lantern) + ' of moonlight left', '#d8d0ff');
     else toast('Moonlantern: lit inside the Hollow Temple (' + fmtTime(S.lanternMax) + ' per visit)', '#d8d0ff');
   } else if (it === 'pip') {
