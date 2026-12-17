@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="exp6-2026-12-16">
+<meta name="lanternsea-build" content="exp7-2026-12-16">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "exp6-2026-12-16";
+  var BUILD = "exp7-2026-12-16";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -2157,7 +2157,7 @@ function drawSeaMapExp2(r) {
   { const p = P(FC.wreck.x, FC.wreck.y); ctx.fillStyle = '#6a4a2a'; ctx.fillRect(p[0] - 4, p[1] - 2, 8, 4); }
   for (const isl of SEA.islands) if (isl.id === 'duskwater' && S.flags.tidewell) { const p = P(isl.x, isl.y); ctx.strokeStyle = '#7a3aa8'; ctx.lineWidth = 1.5; ctx.beginPath(); for (let a = 0; a < 12; a += 0.3) { const rr = a * 0.7; ctx.lineTo(p[0] + Math.cos(a) * rr, p[1] + Math.sin(a) * rr); } ctx.stroke(); }
   ctx.font = FONT(700, 11); ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(40,24,8,0.85)'; ctx.fillText('Chart fragments ' + fragCount() + ' / 12', r.fx + r.fw - 6, r.y + 14);
-  drawSeaMapExp3(r);
+  drawSeaMapExp3(r); drawSeaMapExp7(r);
 }
 // ---------- night and light ----------
 const LIGHTS = {};
@@ -2295,7 +2295,7 @@ Object.assign(AREAS, {
 });
 AREAS.highcairn.ents.push({ t: 'sign', x: 14, y: 7, text: ['A carving in the cliff face, half hidden by lichen:', 'Three bells hang in a row. The largest is cut first, then the smallest, then the middle one. A wavy line runs from each bell to the next.'] });
 // ---------- story state helpers ----------
-function trailDone() { return [S.flags.ribbon && S.flags.scrap, S.flags.tidewell, S.flags.bellFixed, S.flags.wake].filter(Boolean).length + trailDone6(); }
+function trailDone() { return [S.flags.ribbon && S.flags.scrap, S.flags.tidewell, S.flags.bellFixed, S.flags.wake].filter(Boolean).length + trailDone6() + trailDone7(); }
 function bellSeq() { return (S.flags.bells || '').split(',').filter(Boolean); }
 let anchors = [], bellEcho = null, coveT = 0, chestRiseT = 0, squallFlash = 0, curWarnT = 0, sqWarnT = 0;
 function expObjective3() {
@@ -2619,7 +2619,7 @@ Object.assign(ITEMS, {
 function keyId() { return (A && A.def.keyRing) || (A && A.id); }
 function cisGateOpen() { return !!S.flags.tidewell && (!!S.flags.cisOpen || tideLow()); }
 function expAward4(item) {
-  if (expAward5(item) || expAward6(item)) return;
+  if (expAward5(item) || expAward6(item) || expAward7(item)) return;
   if (item === 'ckey') S.keys.cis = (S.keys.cis || 0) + 1;
   else if (item === 'bombs5') { if (S.bag) S.bombs = Math.min(20, S.bombs + 5); else S.glim += 25; }
   else if (item === 'lens') {
@@ -2640,7 +2640,7 @@ function expObjective4() {
   return expObjective5();
 }
 function expTalk4(n) {
-  if (expTalk6(n) || expTalk5(n)) return true;
+  if (expTalk7(n) || expTalk6(n) || expTalk5(n)) return true;
   if (n.talk === 'tamsin' && S.flags.lens) {
     if (!S.flags.maw) say(['Is that... the Tideglass Lens? Father swore it was real.', 'Something big lives at the bottom of the Tidewell. Be careful down there, Wren.'], 'Tamsin');
     else say(['You beat the thing in the Tidewell? And you heard Sorrel? Then the Lens matters more than ever.', 'The tide\'s turn is when a moving ship slows. Watch the Lens and you will know the moment.', 'Next is the Beacon Spire. Rest first. The sea will keep.'], 'Tamsin');
@@ -2666,7 +2666,7 @@ function expSolid4(c, tx, ty) {
 }
 // ---------- area load ----------
 function expAfterLoad4(id) {
-  expAfterLoad5(id); expAfterLoad6(id);
+  expAfterLoad5(id); expAfterLoad6(id); expAfterLoad7(id);
   if (id === 'duskwater') {
     const sg = ents.find((e) => e.t === 'sign' && e.tx === 13 && e.ty === 7);
     if (sg) sg.text = !S.flags.tidewell ? ['A stone stair spirals down into a sinkhole full of dark, churning sea water.', 'Words are carved over the arch: TIDEWELL.', 'Far below, something heavy shifts with the tide.']
@@ -2892,6 +2892,7 @@ function drawWheel(tx, ty) {
 }
 function drawEnt4(e) {
   if (e.s5) { drawEnt5(e); return; }
+  if (e.s7) { drawEnt7(e); return; }
   if (e.s6) { drawEnt6(e); return; }
   if (e.t === 'maw') drawMaw(e);
   else if (e.t === 'bolt') drawBolt(e);
@@ -3048,6 +3049,7 @@ function expUpdate4(dt, busy) {
 }
 function updateEnt4(e, dt, busy) {
   if (e.s5) { updateEnt5(e, dt, busy); return; }
+  if (e.s7) { updateEnt7(e, dt, busy); return; }
   if (e.s6) { updateEnt6(e, dt, busy); return; }
   if (e.t === 'maw') { if (!busy) updateMaw(e, dt); return; }
   if (busy) return;
@@ -3157,6 +3159,7 @@ function mawDefeated(e) {
 function expNear4(bd) {
   if (A.def.spire) return expNear5(bd);
   if (A.def.ht6) return expNear6(bd);
+  if (A.def.wick7) return expNear7(bd);
   if (!A.def.cis) return null;
   let best = null, b = Math.min(bd, 40);
   const hx = Math.floor(hero.x / T), hy = Math.floor(hero.y / T);
@@ -3167,6 +3170,7 @@ function expNear4(bd) {
 function expInteract4(it) {
   if (it.x5) { expInteract5(it); return; }
   if (it.x6) { expInteract6(it); return; }
+  if (it.x7) { expInteract7(it); return; }
   if (it.x4 === 'wheel') { const a = Math.atan2(tc(it.ty) - hero.y, tc(it.tx) - hero.x); hero.fx = Math.cos(a); hero.fy = Math.sin(a); turnWheel(it.tx, it.ty); }
   else if (it.x4 === 'pool') sorrelPool();
 }
@@ -3301,7 +3305,7 @@ function toggleLens() {
 }
 // ---------- at sea: reef channels and sunken caches ----------
 function drawSeaExp4(cx, cy, vw, vh) {
-  drawSeaExp5(cx, cy, vw, vh); drawSeaExp6(cx, cy, vw, vh);
+  drawSeaExp5(cx, cy, vw, vh); drawSeaExp6(cx, cy, vw, vh); drawSeaExp7(cx, cy, vw, vh);
   if (lensK <= 0.01 || !farOpen()) return;
   const safeC = S.flags.keel || tideHigh(), col = safeC ? 'rgba(90,240,210,' : 'rgba(255,90,90,';
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -3317,12 +3321,12 @@ function drawSeaExp4(cx, cy, vw, vh) {
   ctx.restore();
 }
 function expSeaCands4(cand) {
-  expSeaCands5(cand); expSeaCands6(cand);
+  expSeaCands5(cand); expSeaCands6(cand); expSeaCands7(cand);
   if (!lensOn) return;
   for (const c of LCACHE) { if (S.flags[c.id]) continue; const d = dist(boat.x, boat.y, c.x, c.y); if (d < 70) cand({ kind: 'lcache', id: c.id, label: 'Haul up cache', d: d - 30 }); }
 }
 function expDoSea4(a) {
-  if (expDoSea5(a) || expDoSea6(a)) return true;
+  if (expDoSea5(a) || expDoSea6(a) || expDoSea7(a)) return true;
   if (a.kind !== 'lcache') return false;
   S.flags[a.id] = true; S.glim += 60; SFX.chest(); autosave('lcache', true);
   const n = LCACHE.filter((c) => S.flags[c.id]).length;
@@ -3803,7 +3807,7 @@ function drawLandExp5() {
 }
 // ---------- the sea: the Second Flame's beam, the gale ring, squall-proof sailing ----------
 function galeUpdate(dt) {
-  seaUpdate6(dt);
+  seaUpdate6(dt); seaUpdate7(dt);
   galeWarnT = Math.max(0, galeWarnT - dt); gustSailT = Math.max(0, gustSailT - dt);
   const d = dist(boat.x, boat.y, GALE.x, GALE.y);
   if (d < GALE.r + 20) {
@@ -3816,7 +3820,7 @@ function galeUpdate(dt) {
 function drawSeaExp5(cx, cy, vw, vh) {
   const hx = -4350, hy = 1180;
   if (S.flags.flame2) {
-    const nk = typeof nightK === 'function' ? nightK() : 0, a0 = 2.55 + Math.sin(time * 0.15) * 0.05, L = 1700;
+    const nk = typeof nightK === 'function' ? nightK() : 0, a0 = BEAM2[S.flags.b2h | 0] + Math.sin(time * 0.15) * 0.05, L = 2050;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const ex = hx + Math.cos(a0) * L, ey = hy + Math.sin(a0) * L;
     const gr = ctx.createLinearGradient(hx, hy, ex, ey); gr.addColorStop(0, 'rgba(255,214,120,' + (0.35 + 0.3 * nk).toFixed(2) + ')'); gr.addColorStop(1, 'rgba(255,214,120,0)');
@@ -3888,7 +3892,7 @@ function expObjective6() {
   if (!S.flags.sight) return 'Listen at the moonpool by the Moonwell.';
   if (!S.flags.marsh) return 'Help Vesper Sael gather marsh lights in Morrowfen.';
   if (!S.flags.hushSeen) return 'With the Wake-Sight on, cross the Starless Sound and follow the Wake lanterns to its far end.';
-  return 'You have seen the Hushwake beyond the storm wall. (' + fragCount() + ' of 12 fragments.) The Third Flame, the beacon crossing and the Storm Hull wait in the next chapter.';
+  return expObjective7();
 }
 function expTalk6(n) {
   if (n.talk === 'tovin2' && S.flags.wake) {
@@ -4376,6 +4380,483 @@ function ht6Holes(hole) {
     else if (e.t === 'tportal') hole(e.x, e.y, 70);
   }
   if (sightK > 0) for (let ty = 0; ty < A.h; ty++) for (let tx = 0; tx < A.w; tx++) if (A.tiles[ty][tx] === 'H') hole(tc(tx), tc(ty), 50, 0.7 * sightK);
+}
+// ---------- Milestone 7: The way to the Hushwake ----------
+// Trail stories 7 (The Honest Price) and 8 (The Shipwright's Debt), the Third Flame on Wickstone,
+// the beacon crossing over the Thornreef, the Storm Hull, the storm wall and the Hushwake's stern (boarding in M8).
+let st7T = 0, hold7 = 0, hw7 = { th: 0.6 }, lightning7 = 0, bolt7 = null, sig7T = 0, rain7 = null;
+const STORM = { x: -4750, y: 3450, rIn: 290, rOut: 400, reef: 540 };
+const WICK = { x: -3950, y: 2900 }, HC7 = { x: -4350, y: 1180 }, HC_ISLE = { x: -4350, y: 1250 };
+const CROSS_A = -0.85;
+const CROSS = { x: STORM.x + Math.cos(CROSS_A) * STORM.reef, y: STORM.y + Math.sin(CROSS_A) * STORM.reef };
+const WRECK7 = { x: STORM.x + Math.cos(-0.55) * 460, y: STORM.y + Math.sin(-0.55) * 460 };
+const BEAM2 = [2.55, Math.atan2(CROSS.y - HC7.y, CROSS.x - HC7.x), 2.05, 1.25];
+const BEAM3 = [0.6, 1.9, Math.atan2(CROSS.y - WICK.y, CROSS.x - WICK.x), 4.0];
+const DIRN7 = (a) => ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
+const ROPE7 = [[-2560, 1980], [-3000, 2680], [-3560, 2860]];
+const WBELLS7 = [{ id: 'bright', tx: 8, ty: 3 }, { id: 'deep', tx: 15, ty: 5 }, { id: 'soft', tx: 15, ty: 3 }];
+SEA.islands.push({ id: 'wickstone', name: 'Wickstone', x: WICK.x, y: WICK.y + 40, r: 110, seed: 71, kind: 'cairn', dock: [12.5, 20.5], hide: 'ropeTrail' });
+const REEF7 = (() => { const r = seeded(7070), out = []; for (let k = 0; k < 150; k++) { const a = k / 150 * TAU + (r() - 0.5) * 0.02, rr = STORM.reef + (r() - 0.5) * 34; out.push([STORM.x + Math.cos(a) * rr, STORM.y + Math.sin(a) * rr, 8 + r() * 12, r() * TAU, a]); } return out; })();
+const STORMC7 = (() => { const r = seeded(7171), out = []; for (let k = 0; k < 30; k++) out.push([k / 30 * TAU + r() * 0.1, STORM.rIn + 20 + r() * (STORM.rOut - STORM.rIn + 30), 70 + r() * 90, r()]); return out; })();
+function angDiff7(a, b) { return ((a - b + Math.PI) % TAU + TAU) % TAU - Math.PI; }
+
+Object.assign(ITEMS, {
+  stormIron: { name: 'Storm-iron', lines: ['You got the storm-iron!', 'Dark iron plates from the ironclad\'s keel, cold as the deep and streaked with old lightning scars.', 'Iven in Brinewick can forge this into a hull.'] },
+  hull: { name: 'Storm Hull', lines: ['The Gull\'s Wing has the Storm Hull!', 'Storm-iron ribs under oak planks, a ram-bow and a keel weighted to stay upright in any sea.', 'She can survive storm waves and ramming now. The storm wall around the Hushwake will not turn you back.'] },
+});
+function expAward7(item) {
+  if (item === 'stormIron') { S.flags.stormIron = true; autosave('stormIron', true); return true; }
+  if (item === 'hull') { S.flags.hull = true; S.flags.shipwright = true; S.act = Math.max(S.act || 0, 7); autosave('hull', true); return true; }
+  return false;
+}
+function trailDone7() { return (S.flags.honest ? 1 : 0) + (S.flags.shipwright ? 1 : 0); }
+function crossOK() { return (S.flags.b2h | 0) === 1 && (S.flags.b3h | 0) === 2; }
+function hushMissing() {
+  const m = [];
+  if (!S.flags.maw) m.push('the Tidewell Cistern cleared'); if (!S.flags.roc) m.push('the Beacon Spire cleared'); if (!S.flags.wprime) m.push('the Hollow Temple\'s deep floors cleared');
+  if (!S.flags.lens) m.push('the Tideglass Lens'); if (!S.flags.keel) m.push('the Drift Keel'); if (!S.flags.gust) m.push('the Gust Sail'); if (!S.flags.rig) m.push('the Lantern Rig'); if (!S.flags.sight) m.push('the Wake-Sight');
+  if (trailDone() < 8) m.push('all eight Lanterntrail stories (' + trailDone() + ' of 8)');
+  if (!S.flags.flame2) m.push('the Second Flame'); if (!S.flags.flame3) m.push('the Third Flame'); if (!S.flags.crossing) m.push('the beacon crossing'); if (!S.flags.hull) m.push('the Storm Hull');
+  return m;
+}
+function expObjective7() {
+  const f = S.flags;
+  if (!f.honestGo) return 'You have seen the Hushwake beyond the storm wall. Nettle in Brinewick has been asking for you: something about a veiled customer.';
+  if (!f.ropeTrail) return 'Follow Nettle\'s rope: bundles of it drift south-west of Brinewick (' + ROPE7.filter((_, i) => f['rope:' + i]).length + ' of 3 found).';
+  if (!f.honest) return 'The rope led to Wickstone, a dead beacon stack south of the tide race. Dock there and see what the buyer left.';
+  if (!f.flame3) return 'Relight the Third Flame on Wickstone: open the tower, ring its bells the way the Bell Line rang, then give the bowl a living flame.';
+  if (!f.ivenGo) return 'The buyer wrote of a storm wall no sail can cross. Ask Iven the shipwright in Brinewick.';
+  if (!f.crossing) return 'Make the beams of the Second and Third Flames cross over the storm wall\'s fog at night. Ring your bell near each beacon to turn its beam. Where they meet, the Thornreef opens.';
+  if (!f.stormIron) return 'Sail through the Thornreef passage and dive for storm-iron at the ironclad wreck. It is only within reach at low tide.';
+  if (!f.hull) return 'Bring the storm-iron to Iven in Brinewick.';
+  const m = hushMissing(); if (m.length) return 'Before the storm wall you still need: ' + m.join(', ') + '.';
+  if (!f.hushReach) return 'Cross the storm wall with the Storm Hull. At night, with the Wake-Sight on, find the Hushwake and climb its stern ladder at the tide\'s turn.';
+  return 'You reached the Hushwake\'s stern ladder. To be continued in the next chapter.';
+}
+function expTalk7(n) {
+  const f = S.flags;
+  if (n.talk === 'nettle' && f.hushSeen) {
+    if (!f.honestGo) { f.honestGo = true; autosave('honestGo', true); say(['Wren! Come here, come here. I need to tell somebody before it eats me up.', 'Some days back a buyer came to my stall in a grey veil. Paid in old silver for forty fathoms of my best tarred rope. Never showed a face.', 'I asked where it was going. "Somewhere the wind will not let it be untied," they said. Then they were gone. No boat at the pier. Nothing.', 'An honest trader knows where her goods go. I marked every coil with my knot, the Nettle-hitch. Bundles of it have been washing up south-west of here.', 'Follow the rope, Wren. Find out who bought it, and what for.', 'Trail story 7 begun: The Honest Price.'], 'Nettle'); return true; }
+    if (!f.honest) { say(['Any sign of my rope? Look for floating bundles with the Nettle-hitch, south-west of Brinewick.'], 'Nettle'); return true; }
+    if (!f.nettleThanks) { f.nettleThanks = true; autosave('nettle7', true); say(['The Grey Chandler. So that was the veil. And my rope is tying a ladder to a ghost ship.', 'A storm wall no sail can cross... Go and see Iven. If anyone can build a boat that laughs at a storm, it is that stubborn old shipwright.', 'Here, for your trouble. Do not argue.'], 'Nettle', () => { S.glim += 40; toast('+40 glimmers', '#ffe28a'); }); return true; }
+    return false;
+  }
+  if (n.talk === 'iven' && f.honest) {
+    if (!f.flame3) { say(['A storm wall, eh? I have heard the old keepers\' tales. Three flames held it back, and two are out.', 'Light the Third Flame on that Wickstone of yours first. Then come and talk boats with me.'], 'Iven'); return true; }
+    if (!f.ivenGo) { f.ivenGo = true; autosave('ivenGo', true); say(['The Third Flame burns again! I saw it from the yard last night. A silver light, low over the south-west.', 'Now, a storm wall. Planks and canvas will not do. A hull for that needs storm-iron, and there is only one place to get it.', 'The ironclad Cormorant sank a lifetime ago, inside the Thornreef that rings the storm. Her keel was forged from storm-iron.', 'Nobody gets through the Thornreef. The keepers\' rhyme says: "Where gold and silver meet on the fog, the thorns will part." Gold is the Second Flame. Silver is the Third.', 'From your deck, ring the ship\'s bell near a beacon. The old towers answer a bell, and the shutters turn the beam. Make the beams meet over the storm\'s fog, at night when they shine brightest.', 'Then dive for the iron at low tide. Bring it to me and I will pay my debt to the sea.', 'Trail story 8 begun: The Shipwright\'s Debt.'], 'Iven'); return true; }
+    if (!f.stormIron) { say(['Gold and silver, meeting on the fog at night. Ring your bell near each beacon to turn its beam. Then the Cormorant\'s storm-iron, at low tide.'], 'Iven'); return true; }
+    if (!f.hull) { say(['Is that... storm-iron! Ha! Hand it here. Hold this. No, the other end.', 'Three days and three nights of hammering later...'], 'Iven', () => award('hull', () => say(['There. She will ride a storm wave and ram anything that gets in her way.', 'Now the secret. My grandfather saw the Hushwake once. It never stops, never slows. Except at the tide\'s turn.', 'When the tide turns, the barge drifts slack for a few breaths. Pull alongside the stern and climb the ladder. Your Tideglass Lens shows when the turn is coming.', 'Board from the stern, at the tide\'s turn. Remember that.', 'Trail story 8 of 8 complete: The Shipwright\'s Debt. The Lanterntrail is complete!'], 'Iven'))); return true; }
+    say(['Stern ladder, tide\'s turn. And bring her back in one piece, Wren. Both of them.'], 'Iven'); return true;
+  }
+  return false;
+}
+
+// ---------- the sea ----------
+function seaUpdate7(dt) {
+  st7T = Math.max(0, st7T - dt); sig7T = Math.max(0, sig7T - dt);
+  if (hold7 > 0) { hold7 = Math.max(0, hold7 - dt); boat.speed = 0; boat.route = []; }
+  lightning7 = Math.max(0, lightning7 - dt * 2.5);
+  if (scene !== 'sea') return;
+  const d = dist(boat.x, boat.y, STORM.x, STORM.y), a = Math.atan2(boat.y - STORM.y, boat.x - STORM.x);
+  if (d < 1400 && Math.random() < dt * (d < STORM.reef ? 0.35 : 0.12)) { lightning7 = 1; const ba = rnd(TAU), br = rnd(STORM.rIn, STORM.rOut + 40); bolt7 = { x: STORM.x + Math.cos(ba) * br, y: STORM.y + Math.sin(ba) * br, seed: Math.random() * 1000, t: 0.35 }; if (d < 900) setTimeout(() => { try { noise(0.9, 0.18, 220, 'lowpass', 0, 1, 0.3); } catch (e) {} }, 200 + d); }
+  if (bolt7) { bolt7.t -= dt; if (bolt7.t <= 0) bolt7 = null; }
+  // the Thornreef
+  if (Math.abs(d - STORM.reef) < 26) {
+    const gap = S.flags.crossing && Math.abs(angDiff7(a, CROSS_A)) < 0.11;
+    if (!gap) { const nr = d < STORM.reef ? STORM.reef - 27 : STORM.reef + 27; boat.x = STORM.x + Math.cos(a) * nr; boat.y = STORM.y + Math.sin(a) * nr; boat.speed *= 0.3; if (st7T <= 0) { st7T = 3; SFX.bump(); shake = 3; toast(S.flags.crossing ? 'Black thorn-coral! The passage is where the beams meet.' : 'The Thornreef: black thorn-coral, sharp enough to gut a hull. Even the Drift Keel cannot skim it.', '#ffd8c8'); } }
+  }
+  // the storm wall
+  if (d < STORM.rOut + 12 && d > STORM.rIn - 40) {
+    const miss = hushMissing();
+    if (miss.length) {
+      const nr = STORM.rOut + 14; if (d > STORM.rIn) { boat.x = STORM.x + Math.cos(a) * nr; boat.y = STORM.y + Math.sin(a) * nr; }
+      boat.speed = 0; boat.route = [];
+      if (st7T <= 0) { st7T = 2.5; if (!S.flags.hull) seaHurt(STORM.x, STORM.y, 'A storm wave slams the Gull\'s Wing back! No ordinary hull can cross the storm wall.'); else toast('The storm throws you back. You still need: ' + miss.join(', ') + '.', '#ffd8c8'); }
+    } else {
+      if (Math.random() < dt * 3) shake = Math.max(shake, 2);
+      if (!S.flags.stormCross) { S.flags.stormCross = true; autosave('stormCross', true); toast('The Storm Hull shoulders through waves taller than the mast!', '#e8f0ff'); SFX.splash(); }
+    }
+  }
+  // the Hushwake inside
+  const nt = tideTurnIn(), slack = nt < 20 || nt > TIDE / 2 - 8;
+  hw7.th += dt * (slack ? 0.012 : 0.085);
+  if (d < STORM.rIn - 20 && !hushVisible7() && st7T <= 0) { st7T = 6; toast(nightK() < 0.45 ? 'Only grey fog and a long swell. Pip: "It shows itself at night, Wren."' : 'Only grey fog. Pip: "Use the Wake-Sight! It hides from ordinary eyes."', '#e0dcff'); }
+  if (hushVisible7() && !S.flags.hwSeen7 && d < STORM.rIn) { S.flags.hwSeen7 = true; autosave('hwSeen7', true); say(['The fog parts like a curtain. A hundred pale lanterns, swaying in rows...', 'The Hushwake. Long and black, sliding through the calm at the heart of the storm without a sound.', 'At its stern, a rope ladder trails in the water. Nettle\'s rope.', 'Pip: "Iven said the stern, at the tide\'s turn. Watch the Lens, Wren!"'], ''); }
+  // the beacon crossing
+  if (!S.flags.crossing && S.flags.flame3 && S.flags.flame2 && crossOK() && dist(boat.x, boat.y, CROSS.x, CROSS.y) < 95) {
+    if (nightK() > 0.45) beaconCross7();
+    else if (st7T <= 0) { st7T = 5; toast('The beams cross here, but by day they fade into the fog. Come back at night.', '#fff0c8'); }
+  }
+}
+function hwPos7() { const th = hw7.th, x = STORM.x + Math.cos(th) * 150, y = STORM.y + Math.sin(th) * 150, h = th + Math.PI / 2; return { x, y, h, sx: x - Math.cos(h) * 74, sy: y - Math.sin(h) * 74 }; }
+function hushVisible7() { return !!(S.flags.hull && sightOn && nightK() > 0.45 && dist(boat.x, boat.y, STORM.x, STORM.y) < STORM.rOut); }
+function beaconCross7() {
+  S.flags.crossing = true; autosave('crossing', true); SFX.shard(); flash = 0.35; shake = 5;
+  say(['The gold beam of the Second Flame and the silver beam of the Third meet over the fog... and the fog catches fire with light.', 'Where they cross, light pours down onto the sea like a column. Beneath it, the black teeth of the Thornreef grind and draw apart.', 'A narrow passage opens, marked by a line of glowing foam.', 'Pip: "Gold and silver met on the fog, and the thorns parted! The wreck with the storm-iron should be just inside."'], '');
+}
+function expSeaCands7(cand) {
+  const f = S.flags;
+  if (f.honestGo && !f.ropeTrail) ROPE7.forEach((p, i) => { if (f['rope:' + i]) return; const d = dist(boat.x, boat.y, p[0], p[1]); if (d < 75) cand({ kind: 'rope7', i, label: 'Haul in the rope', d: d - 40 }); });
+  if (f.flame2 && f.flame3 && !f.crossing) {
+    const d2 = dist(boat.x, boat.y, HC_ISLE.x, HC_ISLE.y); if (d2 > 295 && d2 < 470) cand({ kind: 'sig7', b: 2, label: 'Ring bell: turn the Second Flame', d: 30 });
+    const d3 = dist(boat.x, boat.y, WICK.x, WICK.y + 40); if (d3 > 225 && d3 < 420) cand({ kind: 'sig7', b: 3, label: 'Ring bell: turn the Third Flame', d: 30 });
+  }
+  if (f.crossing && !f.stormIron) { const d = dist(boat.x, boat.y, WRECK7.x, WRECK7.y); if (d < 85) cand({ kind: 'iron7', label: 'Dive for storm-iron', d: d - 45 }); }
+  if (hushVisible7() && hold7 <= 0) { const p = hwPos7(), d = dist(boat.x, boat.y, p.sx, p.sy); if (d < 80) cand({ kind: 'stern7', label: 'Climb the stern ladder', d: d - 50 }); }
+}
+function expDoSea7(a) {
+  const f = S.flags;
+  if (a.kind === 'rope7') {
+    f['rope:' + a.i] = true; SFX.pickup(); const n = ROPE7.filter((_, i) => f['rope:' + i]).length;
+    if (n >= 3) { f.ropeTrail = true; f['seen:wickstone'] = true; autosave('ropeTrail', true); say(['The last bundle is snagged on a line that runs off into the swell... towards a black stack of rock you had taken for a cloud.', 'A dead beacon tower stands on top. Wickstone, the old charts call it. Someone has been living there.', 'Wickstone is on your chart now.'], ''); }
+    else { autosave('rope' + a.i, true); toast('A bundle of tarred rope with the Nettle-hitch! ' + n + ' of 3. The current carries the rest further south-west.', '#ffe8c8'); }
+    return true;
+  }
+  if (a.kind === 'sig7') {
+    if (sig7T > 0) return true; sig7T = 0.8;
+    const k = a.b === 2 ? 'b2h' : 'b3h', B = a.b === 2 ? BEAM2 : BEAM3; f[k] = ((f[k] | 0) + 1) % 4; autosave(k, true);
+    tone(523, 0.5, 'triangle', 0.12); setTimeout(() => { try { tone(a.b === 2 ? 392 : 784, 0.9, 'sine', 0.1); } catch (e) {} }, 350);
+    toast('Ding! The ' + (a.b === 2 ? 'Second' : 'Third') + ' Flame\'s bronze answers, and its shutters turn. The beam swings ' + DIRN7(B[f[k]]) + '.', a.b === 2 ? '#ffe6a8' : '#e8eeff');
+    return true;
+  }
+  if (a.kind === 'iron7') {
+    if (!tideLow()) { toast('The Cormorant\'s keel lies too deep to reach. Come back at low tide (the Tideglass Lens shows the tide).', '#cfe8ff'); SFX.error(); return true; }
+    if (!f.ivenGo) { f.ivenGo = true; }
+    say(['The tide has drawn back. The ironclad\'s keel shows dark under the water, ribs streaked with old lightning scars.', 'Wren dives, and works a plate of storm-iron loose with the Driftwood Blade.'], '', () => award('stormIron'));
+    return true;
+  }
+  if (a.kind === 'stern7') {
+    const nt = tideTurnIn(), slack = nt < 20 || nt > TIDE / 2 - 8;
+    if (!slack) { toast('The barge\'s wake churns too hard to get close. Wait for the tide\'s turn (in ' + Math.ceil(nt) + 's).', '#e0dcff'); SFX.error(); boat.speed *= 0.3; return true; }
+    hushReach7(); return true;
+  }
+  return false;
+}
+function hushReach7() {
+  const f = S.flags;
+  say(['The tide turns. For a few breaths, the Hushwake drifts slack on the calm.', 'Wren brings the Gull\'s Wing alongside the stern. The rope ladder sways within reach, its knots tied in the Nettle-hitch.', 'High above, among the lanterns, a lamp in a cabin window flares, and Pip\'s glow answers it.', 'Sorrel (through the Moonlantern): "Wren...? You came. You actually came. I can see your little boat from here!"', 'Wren grips the ladder and starts to climb...'], '', () => {
+    f.hushReach = true; S.act = Math.max(S.act || 0, 7); autosave('hushReach', true); hold7 = 5; SFX.win();
+    banner = { text: 'To be continued...', t: 5 };
+    setTimeout(() => { try { const r = STORM.rOut + 60; boat.x = STORM.x + Math.cos(CROSS_A) * r; boat.y = STORM.y + Math.sin(CROSS_A) * r; boat.speed = 0; boat.route = []; toast('Chapter end: the Hushwake awaits. Boarding comes in the next chapter.', '#f0e8ff'); } catch (e) {} }, 4800);
+  });
+}
+
+// ---------- sea drawing (world space, under the boat) ----------
+function drawSeaExp7(cx, cy, vw, vh) {
+  const f = S.flags, nk = nightK();
+  // rope bundles
+  if (f.honestGo && !f.ropeTrail) ROPE7.forEach((p, i) => {
+    if (f['rope:' + i] || !inView(p[0], p[1], 60, cx, cy, vw, vh)) return;
+    const b = Math.sin(time * 2 + i) * 2, x = p[0], y = p[1] + b;
+    shadow(ctx, x, y + 6, 18, 6, 0.4);
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(x, y + 4, 18 + Math.sin(time * 3 + i) * 2, 6, 0, 0, TAU); ctx.stroke();
+    ctx.fillStyle = '#6a4a28'; ctx.beginPath(); ctx.ellipse(x, y, 13, 8, 0.3, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#a07a46'; ctx.lineWidth = 1.6; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(x, y, 11 - k * 2.5, 6.5 - k * 1.4, 0.3, 0, TAU); ctx.stroke(); }
+    ctx.strokeStyle = '#c84a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 4, y - 6); ctx.lineTo(x + 4, y + 6); ctx.stroke();
+    glow(ctx, x, y - 4, 26, 'rgba(255,230,160,0.5)', 0.3 + 0.2 * Math.sin(time * 4 + i));
+  });
+  // Wickstone tower
+  if (!islHidden({ hide: 'ropeTrail' }) && inView(WICK.x, WICK.y, 160, cx, cy, vw, vh)) drawWickTower7(WICK.x, WICK.y, nk);
+  // the storm: dark churning sea, Thornreef, wreck
+  if (!inView(STORM.x, STORM.y, STORM.reef + 120, cx, cy, vw, vh)) return;
+  ctx.save();
+  const g = ctx.createRadialGradient(STORM.x, STORM.y, STORM.rIn - 60, STORM.x, STORM.y, STORM.rOut + 140);
+  g.addColorStop(0, 'rgba(20,26,40,0.25)'); g.addColorStop(0.35, 'rgba(8,12,24,0.75)'); g.addColorStop(0.7, 'rgba(10,16,30,0.6)'); g.addColorStop(1, 'rgba(10,16,30,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(STORM.x, STORM.y, STORM.rOut + 140, 0, TAU); ctx.fill();
+  // calm grey heart
+  const g2 = ctx.createRadialGradient(STORM.x, STORM.y, 0, STORM.x, STORM.y, STORM.rIn); g2.addColorStop(0, 'rgba(70,78,96,0.45)'); g2.addColorStop(1, 'rgba(40,46,62,0.2)'); ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(STORM.x, STORM.y, STORM.rIn - 10, 0, TAU); ctx.fill();
+  // huge swells: whitecap arcs rotating around the storm
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 54; k++) {
+    const r0 = STORM.rIn + ((k * 37) % 130) - 10, a0 = k * 2.399 + time * (0.35 + (k % 5) * 0.04) * (k % 2 ? 1 : 0.8), x = STORM.x + Math.cos(a0) * r0, y = STORM.y + Math.sin(a0) * r0;
+    if (!inView(x, y, 40, cx, cy, vw, vh)) continue;
+    const ph = (time * 1.4 + k * 0.7) % 1, al = Math.sin(ph * Math.PI);
+    ctx.strokeStyle = 'rgba(4,8,16,' + (0.5 * al).toFixed(3) + ')'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(STORM.x, STORM.y + 4, r0, a0, a0 + 0.12 + 0.06 * al); ctx.stroke();
+    ctx.strokeStyle = 'rgba(220,232,250,' + (0.75 * al).toFixed(3) + ')'; ctx.lineWidth = 2.2 + 2 * al; ctx.beginPath(); ctx.arc(STORM.x, STORM.y, r0, a0, a0 + 0.1 + 0.06 * al); ctx.stroke();
+    if (al > 0.85 && Math.random() < 0.02) part({ x, y, z: 4, vx: rnd(-30, 30), vy: rnd(-20, 20), vz: rnd(60, 120), g: 240, life: 0.7, max: 0.7, size: rnd(1.5, 3), col: '#e8f4ff', type: 'dot' });
+  }
+  // Thornreef
+  for (const t of REEF7) {
+    const [x, y, s, rot, ang] = t; if (!inView(x, y, 30, cx, cy, vw, vh)) continue;
+    const open = f.crossing && Math.abs(angDiff7(ang, CROSS_A)) < 0.13; if (open) continue;
+    shadow(ctx, x + 2, y + 4, s + 2, s * 0.5, 0.5);
+    ctx.strokeStyle = 'rgba(230,240,255,' + (0.35 + 0.2 * Math.sin(time * 3 + rot * 5)).toFixed(2) + ')'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.ellipse(x, y + 2, s + 3, s * 0.45 + 2, 0, 0, TAU); ctx.stroke();
+    ctx.fillStyle = '#14101a'; ctx.beginPath();
+    for (let i = 0; i < 5; i++) { const aa = rot + i * TAU / 5, sp = i % 2 ? s * 0.5 : s * 1.1; ctx.lineTo(x + Math.cos(aa) * s * 0.4, y + Math.sin(aa) * s * 0.25); ctx.lineTo(x + Math.cos(aa + 0.6) * sp * 0.4, y - sp * 0.9 + Math.sin(aa) * 3); }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3a2e44'; ctx.beginPath(); ctx.moveTo(x - 1, y - s * 0.9); ctx.lineTo(x + 2, y - 1); ctx.lineTo(x - 3, y - 1); ctx.closePath(); ctx.fill();
+  }
+  // the passage buoys
+  if (f.crossing) for (let i = -2; i <= 2; i++) for (const side of [-1, 1]) {
+    const rr2 = STORM.reef + i * 22, aa = CROSS_A + side * 0.1, x = STORM.x + Math.cos(aa) * rr2, y = STORM.y + Math.sin(aa) * rr2 + Math.sin(time * 2 + i) * 2;
+    shadow(ctx, x, y + 3, 6, 2.5, 0.5); ctx.fillStyle = side < 0 ? '#e8c060' : '#d8e0f0'; ctx.beginPath(); ctx.arc(x, y - 2, 3.5, 0, TAU); ctx.fill(); glow(ctx, x, y - 2, 16, side < 0 ? 'rgba(255,210,120,0.8)' : 'rgba(220,230,255,0.8)', 0.6 + 0.4 * Math.sin(time * 4 + i));
+  }
+  // the ironclad wreck
+  if (f.crossing && inView(WRECK7.x, WRECK7.y, 90, cx, cy, vw, vh)) {
+    const x = WRECK7.x, y = WRECK7.y, low = tideLow();
+    ctx.save(); ctx.translate(x, y); ctx.rotate(-0.5);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(4, 6, 44, 13, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = low ? 1 : 0.55;
+    const hg = ctx.createLinearGradient(0, -12, 0, 12); hg.addColorStop(0, '#5a6068'); hg.addColorStop(0.5, '#2e3238'); hg.addColorStop(1, '#16181c'); ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.moveTo(-40, -6); ctx.quadraticCurveTo(0, -14, 42, -2); ctx.lineTo(36, 9); ctx.quadraticCurveTo(0, 13, -38, 8); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#7a5038'; ctx.lineWidth = 1; for (let i = -30; i < 36; i += 9) { ctx.beginPath(); ctx.moveTo(i, -9); ctx.lineTo(i + 1, 10); ctx.stroke(); }
+    ctx.fillStyle = '#8a4a2a'; for (let i = -28; i < 34; i += 9) { ctx.beginPath(); ctx.arc(i, -2, 1.2, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#1a1c20'; ctx.fillRect(-6, -30, 5, 26); ctx.fillRect(-14, -24, 22, 3);
+    ctx.globalAlpha = 1; ctx.restore();
+    if (!f.stormIron) glow(ctx, x, y, 34, 'rgba(160,200,255,0.6)', low ? 0.5 + 0.3 * Math.sin(time * 5) : 0.15);
+    ctx.strokeStyle = 'rgba(230,240,255,0.5)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, y + 4, 48 + Math.sin(time * 2) * 3, 16, -0.5, 0, TAU); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawWickTower7(x, y, nk) {
+  const lit = !!S.flags.flame3;
+  shadow(ctx, x + 8, y + 8, 30, 12, 0.6);
+  const g = ctx.createLinearGradient(x - 18, 0, x + 18, 0); g.addColorStop(0, '#3a3640'); g.addColorStop(0.45, '#8a8490'); g.addColorStop(1, '#2a262e');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - 18, y + 4); ctx.lineTo(x - 13, y - 64); ctx.lineTo(x + 13, y - 64); ctx.lineTo(x + 18, y + 4); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(20,16,24,0.45)'; ctx.lineWidth = 1; for (let i = 0; i < 7; i++) { const yy = y - i * 10; ctx.beginPath(); ctx.moveTo(x - 17 + i * 0.7, yy); ctx.lineTo(x + 17 - i * 0.7, yy); ctx.stroke(); }
+  ctx.fillStyle = '#1e1a22'; ctx.fillRect(x - 4, y - 14, 8, 14);
+  ctx.fillStyle = '#4a4450'; ctx.fillRect(x - 17, y - 70, 34, 7);
+  ctx.fillStyle = lit ? '#5a2a10' : '#1c1a1c'; ctx.beginPath(); ctx.ellipse(x, y - 72, 14, 5, 0, 0, TAU); ctx.fill();
+  if (lit) {
+    glow(ctx, x, y - 82, 70, 'rgba(220,230,255,0.85)', 0.75 + 0.2 * Math.sin(time * 7) + nk * 0.2);
+    for (let i = 0; i < 3; i++) { const fx = x + Math.sin(time * 9 + i * 2) * 4; ctx.fillStyle = ['#ffffff', '#d8e4ff', '#a8b8ff'][i]; ctx.beginPath(); ctx.moveTo(fx - 7 + i * 2, y - 72); ctx.quadraticCurveTo(fx, y - 96 + i * 6 + Math.sin(time * 11 + i) * 3, fx + 7 - i * 2, y - 72); ctx.fill(); }
+    if (Math.random() < 0.3) part({ x: x + rnd(-6, 6), y: y - 78, z: 0, vz: 40, life: 0.8, max: 0.8, size: 2.2, col: '#e0e8ff', type: 'fire' });
+  } else if (Math.random() < 0.05) part({ x: x + rnd(-5, 5), y: y - 74, z: 0, vz: 10, life: 1.4, max: 1.4, size: 2, col: '#6a6670', type: 'mote' });
+}
+
+// ---------- post-darkness: beams, crossing flare, storm clouds, rain, lightning, the Hushwake ----------
+function beam7(x, y, ang, L, col, alpha, wid) {
+  const ex = x + Math.cos(ang) * L, ey = y + Math.sin(ang) * L, px = -Math.sin(ang), py = Math.cos(ang);
+  const gr = ctx.createLinearGradient(x, y, ex, ey); gr.addColorStop(0, 'rgba(' + col + ',' + alpha.toFixed(3) + ')'); gr.addColorStop(0.75, 'rgba(' + col + ',' + (alpha * 0.45).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(' + col + ',0)');
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(x + px * 5, y + py * 5); ctx.lineTo(ex + px * wid, ey + py * wid); ctx.lineTo(ex - px * wid, ey - py * wid); ctx.lineTo(x - px * 5, y - py * 5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,' + (alpha * 0.5).toFixed(3) + ')'; ctx.beginPath(); ctx.moveTo(x + px * 1.5, y + py * 1.5); ctx.lineTo(ex + px * wid * 0.2, ey + py * wid * 0.2); ctx.lineTo(ex - px * wid * 0.2, ey - py * wid * 0.2); ctx.lineTo(x - px * 1.5, y - py * 1.5); ctx.closePath(); ctx.fill();
+}
+function drawPost7() {
+  if (scene !== 'sea') return;
+  const z = seaZoom(), k = DPR * z, cx = cam.x, cy = cam.y, vw = W / z, vh = H / z, nk = nightK(), f = S.flags;
+  ctx.save(); ctx.setTransform(k, 0, 0, k, Math.round(-cx * k), Math.round(-cy * k));
+  ctx.globalCompositeOperation = 'lighter';
+  if (nk > 0.05 && f.flame3) {
+    const w2 = Math.sin(time * 0.15) * 0.05;
+    if (f.flame2) beam7(HC7.x, HC7.y, BEAM2[f.b2h | 0] + w2, 2050, '255,206,110', 0.32 * nk, 120);
+    beam7(WICK.x, WICK.y - 82, BEAM3[f.b3h | 0] + Math.sin(time * 0.17) * 0.03, 900, '200,214,255', 0.36 * nk, 80);
+  } else if (f.flame3) beam7(WICK.x, WICK.y - 82, BEAM3[f.b3h | 0], 700, '220,230,255', 0.14, 70);
+  // the crossing flare
+  if (f.flame2 && f.flame3 && crossOK() && nk > 0.45 && inView(CROSS.x, CROSS.y, 200, cx, cy, vw, vh)) {
+    const p = 0.75 + 0.25 * Math.sin(time * 3);
+    glow(ctx, CROSS.x, CROSS.y, 150, 'rgba(255,240,200,0.7)', p * nk);
+    glow(ctx, CROSS.x, CROSS.y, 50, 'rgba(255,255,255,0.95)', p * nk);
+    ctx.strokeStyle = 'rgba(255,240,210,' + (0.35 * nk).toFixed(2) + ')'; ctx.lineWidth = 2; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(CROSS.x, CROSS.y, 30 + ((time * 30 + i * 40) % 120), 0, TAU); ctx.stroke(); }
+    if (Math.random() < 0.4) part({ x: CROSS.x + rnd(-30, 30), y: CROSS.y + rnd(-20, 20), z: 0, vz: rnd(20, 50), life: 1.4, max: 1.4, size: 2, col: '#fff4d0', type: 'mote' });
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  const d = dist(boat.x, boat.y, STORM.x, STORM.y);
+  if (inView(STORM.x, STORM.y, STORM.rOut + 200, cx, cy, vw, vh)) {
+    // the storm wall's clouds, rotating
+    for (const c of STORMC7) {
+      const a = c[0] + time * 0.04 * (c[3] > 0.5 ? 1 : 0.7), x = STORM.x + Math.cos(a) * c[1], y = STORM.y + Math.sin(a) * c[1] - 40;
+      if (!inView(x, y, c[2] * 1.4, cx, cy, vw, vh)) continue;
+      const inside = d < STORM.rIn ? 0.75 : 1;
+      ctx.globalAlpha = (0.6 + 0.25 * c[3]) * inside; ctx.drawImage(lightSpr('16,18,28'), x - c[2] * 1.3, y - c[2], c[2] * 2.6, c[2] * 2);
+      if (c[3] > 0.6) { ctx.globalAlpha = 0.25 * inside; ctx.drawImage(lightSpr('90,100,130'), x - c[2] * 0.5, y - c[2] * 0.8, c[2], c[2] * 0.6); }
+    }
+    ctx.globalAlpha = 1;
+    // inner fog
+    const fg = ctx.createRadialGradient(STORM.x, STORM.y, 20, STORM.x, STORM.y, STORM.rIn);
+    fg.addColorStop(0, 'rgba(180,186,200,' + (hushVisible7() ? 0.06 : 0.3).toFixed(2) + ')'); fg.addColorStop(1, 'rgba(150,156,176,0.08)'); ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(STORM.x, STORM.y, STORM.rIn, 0, TAU); ctx.fill();
+    // the Hushwake
+    if (hushVisible7() || hold7 > 0) drawHushwake7();
+    // lightning bolt
+    if (bolt7) {
+      const r = seeded(bolt7.seed | 0); let x = bolt7.x + (r() - 0.5) * 60, y = bolt7.y - 260;
+      ctx.strokeStyle = 'rgba(240,244,255,' + Math.min(1, bolt7.t * 4).toFixed(2) + ')'; ctx.lineWidth = 3; ctx.shadowColor = '#b8c8ff'; ctx.shadowBlur = 16; ctx.beginPath(); ctx.moveTo(x, y);
+      for (let i = 0; i < 9; i++) { x += (r() - 0.5) * 40 + (bolt7.x - x) * 0.25; y += 260 / 9; ctx.lineTo(x, y); } ctx.stroke(); ctx.shadowBlur = 0;
+      glow(ctx, bolt7.x, bolt7.y, 90, 'rgba(200,214,255,0.9)', bolt7.t * 2);
+    }
+  }
+  ctx.restore();
+  // screen-space: rain, lightning flash, hold card
+  const near = clamp((STORM.reef + 250 - d) / 300, 0, 1);
+  if (near > 0.01) {
+    ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.strokeStyle = 'rgba(200,214,240,' + (0.35 * near).toFixed(3) + ')'; ctx.lineWidth = 1.1; ctx.beginPath();
+    const n = Math.round(110 * near); for (let i = 0; i < n; i++) { const sx = (i * 97.3 + time * 520 * (1 + (i % 3) * 0.2)) % (W + 60) - 30, sy = (i * 61.7 + time * 900) % (H + 40) - 20; ctx.moveTo(sx, sy); ctx.lineTo(sx - 7, sy + 18); }
+    ctx.stroke();
+    if (lightning7 > 0) { ctx.fillStyle = 'rgba(220,228,255,' + (0.35 * lightning7 * Math.max(near, 0.3)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
+    ctx.restore();
+  } else if (lightning7 > 0 && d < 1400) { ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = 'rgba(220,228,255,' + (0.08 * lightning7).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+  if (hold7 > 0) {
+    ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); const a = Math.min(1, (5 - hold7) * 1.5, hold7 * 1.5);
+    ctx.fillStyle = 'rgba(4,4,12,' + (0.78 * a).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.fillStyle = '#f0e8ff'; ctx.font = FONT(700, 30); ctx.fillText('To be continued...', W / 2, H / 2 - 6);
+    ctx.font = FONT(500, 15); ctx.fillStyle = '#c8c0e8'; ctx.fillText('Aboard the Hushwake, in the next chapter', W / 2, H / 2 + 22); ctx.restore();
+  }
+}
+function drawHushwake7() {
+  const p = hwPos7(); ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.h);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(4, 8, 84, 22, 0, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(200,210,240,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-80, -16); ctx.quadraticCurveTo(-140, -30, -200, -24); ctx.moveTo(-80, 16); ctx.quadraticCurveTo(-140, 30, -200, 24); ctx.stroke();
+  const hg = ctx.createLinearGradient(0, -20, 0, 20); hg.addColorStop(0, '#2a2632'); hg.addColorStop(0.5, '#141018'); hg.addColorStop(1, '#08060a'); ctx.fillStyle = hg;
+  ctx.beginPath(); ctx.moveTo(-78, -15); ctx.lineTo(70, -15); ctx.quadraticCurveTo(92, 0, 70, 15); ctx.lineTo(-78, 15); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#221e2a'; ctx.fillRect(-74, -12, 140, 24);
+  ctx.fillStyle = '#1a1620'; ctx.fillRect(-70, -10, 34, 20); ctx.fillStyle = '#ffe0a0'; ctx.globalAlpha = 0.6 + 0.4 * Math.sin(time * 2.3); ctx.fillRect(-60, -4, 6, 6); ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#3a3444'; ctx.lineWidth = 2.5; for (const mx of [-20, 30]) { ctx.beginPath(); ctx.moveTo(mx, 0); ctx.lineTo(mx, -48); ctx.stroke(); ctx.beginPath(); ctx.moveTo(mx - 22, -40); ctx.lineTo(mx + 22, -40); ctx.stroke(); }
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 26; i++) { const lx = -70 + i * 5.6, ly = (i % 2 ? -14 : 14) + Math.sin(time * 1.5 + i) * 1.2, ll = 0.55 + 0.45 * Math.sin(time * 2 + i * 1.7); glow(ctx, lx, ly, 10, 'rgba(230,226,255,0.9)', ll); ctx.fillStyle = 'rgba(255,250,240,' + ll.toFixed(2) + ')'; ctx.fillRect(lx - 1, ly - 1, 2, 2); }
+  for (const mx of [-20, 30]) for (let i = -3; i <= 3; i++) glow(ctx, mx + i * 6, -40 + Math.abs(i) * 1.5, 8, 'rgba(220,214,255,0.8)', 0.6 + 0.3 * Math.sin(time * 3 + i));
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.strokeStyle = '#a07a46'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-78, -4); ctx.lineTo(-92, -2); ctx.moveTo(-78, 4); ctx.lineTo(-92, 2); for (let i = 0; i < 4; i++) { ctx.moveTo(-80 - i * 3.5, -3); ctx.lineTo(-80 - i * 3.5, 3); } ctx.stroke();
+  ctx.restore();
+  const nt = tideTurnIn(), slack = nt < 20 || nt > TIDE / 2 - 8;
+  if (slack) glow(ctx, p.sx, p.sy, 30, 'rgba(255,230,170,0.8)', 0.5 + 0.3 * Math.sin(time * 6));
+}
+
+// ---------- the sea chart ----------
+function drawSeaMapExp7(r) {
+  const f = S.flags; if (!f.hushSeen) return;
+  const P = (x, y) => [r.x + x * r.sc, r.y + y * r.sc], c = P(STORM.x, STORM.y);
+  ctx.save(); ctx.strokeStyle = 'rgba(40,40,70,0.8)'; ctx.lineWidth = 2; ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(c[0], c[1], STORM.rOut * r.sc, 0, TAU); ctx.stroke();
+  ctx.setLineDash([1, 2]); ctx.strokeStyle = 'rgba(60,30,40,0.8)'; ctx.beginPath(); ctx.arc(c[0], c[1], STORM.reef * r.sc, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  ctx.font = FONT(700, 10); ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(30,24,48,0.9)'; ctx.fillText('Storm wall', c[0], c[1] + 3);
+  if (f.honestGo && !f.ropeTrail) ROPE7.forEach((p, i) => { if (f['rope:' + i]) return; const q = P(p[0], p[1]); ctx.fillStyle = '#a0703a'; ctx.beginPath(); ctx.arc(q[0], q[1], 2.5, 0, TAU); ctx.fill(); });
+  if (f.crossing) { const q = P(CROSS.x, CROSS.y); ctx.fillStyle = '#e8b040'; ctx.beginPath(); ctx.arc(q[0], q[1], 3, 0, TAU); ctx.fill(); }
+  ctx.restore();
+}
+
+// ---------- Wickstone, on foot ----------
+Object.assign(AREAS, {
+  wickstone: { name: 'Wickstone', theme: 'isle', music: 'isle', spawn: [12.5, 20.5], wick7: true, map: fixMap([
+    '~~~~~~~~~~~~~~~~~~~~~~~~',
+    '~~~~~~~##########~~~~~~~',
+    '~~~~~,##........##,~~~~~',
+    '~~~~,,#..........#,,~~~~',
+    '~~~,,,#..........#,,,~~~',
+    '~~~,R,#..........#,R,~~~',
+    '~~,,,,##........##,,,,~~',
+    '~~,,,,,####C#####,,,,,~~',
+    '~~,,,,,,,,,.,,,,,,,,,,~~',
+    '~~,,,,,,,,,p,,,,R,,,,,~~',
+    '~~,,.....,,p,,,,,,,,,~~~',
+    '~~,,.....,,p,,,,,R,,~~~~',
+    '~~~,.....,,p,,,,,,,,~~~~',
+    '~~~,,,,,,,,p,,,,,,,,~~~~',
+    '~~~,R,,,,,,p,,,,,,R,~~~~',
+    '~~~~,,,,,,,p,,,,,,,~~~~~',
+    '~~~~,,R,,,,p,,,,,R,~~~~~',
+    '~~~~~,,,,,,pp,,,,,~~~~~~',
+    '~~~~~~,,,,,pp,,,,~~~~~~~'].concat(DOCK24), 24),
+    ents: [
+      { t: 'sign', x: 13, y: 8, text: ['Wickstone Light. Third of the old flames.', 'Carved below, worn by salt: "Ring as the sea bells of the Bell Line rang, and the bowl will wake. Feed it a flame that sings."'] },
+      { t: 'enemy', x: 17, y: 12, kind: 'bat' },
+    ], exits: {} },
+});
+function expAfterLoad7(id) {
+  if (id !== 'wickstone') return;
+  ents.push({ t: 'wtent', d4: true, s7: true, x: tc(5), y: tc(10) + 8 }); for (const tx of [4, 5, 6]) A.occ[10 * A.w + tx] = 2;
+  ents.push({ t: 'wcrate', d4: true, s7: true, x: tc(7), y: tc(11) + 8 }); A.occ[11 * A.w + 7] = 2;
+  WBELLS7.forEach((b, i) => { const X = X3.bells.find((q) => q.id === b.id); ents.push({ t: 'wbell', d4: true, s7: true, i, id: b.id, X, x: tc(b.tx), y: tc(b.ty) + 10, ring: 0 }); A.occ[b.ty * A.w + b.tx] = 2; });
+  ents.push({ t: 'wbowl', d4: true, s7: true, x: tc(11.5), y: tc(4) + 10, pulse: 0 }); A.occ[4 * A.w + 11] = 2; A.occ[4 * A.w + 12] = 2;
+  A.wick = { input: [] };
+  if (!S.flags.wickSeen) { S.flags.wickSeen = true; autosave('wickstone', true); say(['Wind howls around a black stack of rock. Above, the dead tower of Wickstone Light.', 'Pip: "Someone camped down here. Look, a tent, and crates with the Nettle-hitch on them!"'], ''); }
+}
+function expNear7(bd) {
+  let best = null, b = Math.min(bd, 44);
+  for (const e of ents) {
+    if (e.t !== 'wtent' && e.t !== 'wbell' && e.t !== 'wbowl') continue;
+    const d = dist(hero.x, hero.y, e.x, e.y + (e.t === 'wtent' ? 14 : 0)); const lim = e.t === 'wbowl' ? 52 : 44;
+    if (d < lim && d < b + 8) { b = d; best = { x4: 'x7', x7: e.t, e, label: e.t === 'wtent' ? 'Search' : e.t === 'wbell' ? 'Ring Bell' : 'Look' }; }
+  }
+  return best;
+}
+function expInteract7(it) {
+  const e = it.e, f = S.flags;
+  if (it.x7 === 'wtent') {
+    if (f.honest) { toast('The buyer\'s camp. Cold ashes and the smell of tar.', '#e8e0d0'); return; }
+    f.honest = true; S.act = Math.max(S.act || 0, 7); autosave('honest', true); SFX.chest();
+    say(['Inside the tent: empty rope spools, a grey veil torn on a nail, and a ledger in neat, tiny writing.', '"Forty fathoms from the Brinewick woman. A ladder for the stern, so the barge may take on wicks without stopping."', '"The storm wall rises again. No sail can cross it, and none shall. Only a hull of storm-iron could, and the last of that lies in the Cormorant, inside the thorns."', '"The three flames must stay dark. The Third burns here, on Wickstone. I have choked its bowl and stilled its bells."', 'Signed only with a drawing: a candle with a veil over its flame.', 'Pip: "The Grey Chandler bought Nettle\'s rope! And the only way through that storm is a storm-iron hull... Iven!"', 'Trail story 7 of 8 complete: The Honest Price. Now, the Third Flame is right above us.'], '');
+    return;
+  }
+  if (it.x7 === 'wbell') {
+    if (!f.honest) { toast('Pip: "Let\'s see what that buyer left in the camp first."', '#e0dcff'); return; }
+    e.ring = 1; tone(e.X ? e.X.f : 392, 1.4, 'sine', 0.12); tone((e.X ? e.X.f : 392) * 2.01, 0.8, 'sine', 0.04);
+    if (f['w:bells']) { toast('The bell hums. The bowl\'s shutters stand open.', '#e8e8f0'); return; }
+    const want = X3.order[A.wick.input.length];
+    if (e.id === want) {
+      A.wick.input.push(e.id);
+      if (A.wick.input.length === 3) { f['w:bells'] = true; autosave('wbells', true); SFX.door(); shake = 5; const bw = ents.find((q) => q.t === 'wbowl'); if (bw) { bw.pulse = 1.5; burst(bw.x, bw.y - 30, 30, '#a8a0b0', 120, 'dot'); } ensureLanternSlot6(); say(['The three bells sing together, deep, bright and soft, like the sea bells of the Bell Line.', 'With a grinding of old iron, the shutters around the beacon bowl fold back. Grey ash pours out of it and blows away on the wind.', 'Pip: "The bowl is clear, but cold. It needs a flame that sings... Sorrel\'s Moonlantern! Use it right next to the bowl."'], ''); }
+      else toast('The ' + e.id + ' bell rings out. The bowl\'s shutters shiver.', '#e8eef8');
+    } else {
+      A.wick.input = []; SFX.error(); shake = 2;
+      toast(f.bellFixed ? 'The bells clash and fall silent. Pip: "The Bell Line went deep, then bright, then soft. Remember?"' : 'The bells clash and fall silent. The order matters.', '#ffd8c8');
+    }
+    return;
+  }
+  if (it.x7 === 'wbowl') {
+    if (f.flame3) toast('The Third Flame roars in its bowl, silver-white.', '#e8eeff');
+    else if (!f['w:bells']) toast('A great iron bowl, choked with grey ash, its shutters shut tight. Three bells hang around it.', '#e0e0e8');
+    else toast('Pip: "Now the Moonlantern! Use it from the D-pad right here."', '#e0dcff');
+  }
+}
+function expLantern7() {
+  if (scene !== 'area' || !A || A.id !== 'wickstone') return false;
+  const bw = ents.find((q) => q.t === 'wbowl'); if (!bw || dist(hero.x, hero.y, bw.x, bw.y) > 80) return false;
+  if (S.flags.flame3) { toast('The Third Flame already burns.', '#e8eeff'); return true; }
+  if (!S.flags['w:bells']) { toast('The bowl\'s shutters are shut tight. The bells must wake it first.', '#e0e0e8'); return true; }
+  S.flags.flame3 = true; S.act = Math.max(S.act || 0, 7); autosave('flame3', true);
+  SFX.shard(); setTimeout(() => { try { SFX.win(); } catch (e) {} }, 400); flash = 0.4; shake = 7; bw.pulse = 2.5;
+  burst(bw.x, bw.y - 30, 60, '#e8eeff', 220, 'spark');
+  say(['Wren lifts the Moonlantern to the bowl. Sorrel\'s voice rises from its flame, a single clear note...', 'The note catches. With a roar, silver-white fire fills the bowl: the Third Flame burns again!', 'A silver beam leaps from Wickstone, out across the sea towards the storm wall.', 'Sorrel: "Three flames! I felt it, Wren, even from here. The Hush is thinner. I can almost see the stars."', 'Sorrel: "Now make the gold and the silver meet over the storm. That is how the keepers found the way in."'], '');
+  return true;
+}
+function updateEnt7(e, dt, busy) {
+  if (e.ring > 0) e.ring = Math.max(0, e.ring - dt);
+  if (e.pulse > 0) e.pulse = Math.max(0, e.pulse - dt);
+  if (busy) return;
+  if (e.t === 'wbowl' && S.flags.flame3 && Math.random() < dt * 30) part({ x: e.x + rnd(-10, 10), y: e.y - 30, z: 0, vz: rnd(50, 90), life: 0.7, max: 0.7, size: rnd(2, 3.5), col: Math.random() < 0.5 ? '#ffffff' : '#c8d4ff', type: 'fire' });
+  if (e.t === 'wtent' && Math.random() < dt * 1.5) part({ x: e.x + rnd(-30, 30), y: e.y + rnd(-20, 20), z: 6, vx: 60, vz: 5, life: 1.2, max: 1.2, size: 1.2, col: '#d8e0e8', type: 'mote' });
+}
+function drawEnt7(e) {
+  const x = e.x, y = e.y;
+  if (e.t === 'wtent') {
+    shadow(ctx, x + 4, y + 2, 46, 12, 0.6);
+    const sw = Math.sin(time * 3) * 2;
+    const g = ctx.createLinearGradient(x - 44, 0, x + 44, 0); g.addColorStop(0, '#5a5660'); g.addColorStop(0.5, '#a8a4b0'); g.addColorStop(1, '#4a4650');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - 44, y); ctx.lineTo(x + sw * 0.3, y - 40); ctx.lineTo(x + 44, y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2a2630'; ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x, y - 26); ctx.lineTo(x + 9, y); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#3a3640'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - 40); ctx.lineTo(x, y - 46); ctx.stroke();
+    ctx.fillStyle = 'rgba(200,196,210,0.8)'; ctx.beginPath(); ctx.moveTo(x, y - 46); ctx.quadraticCurveTo(x + 10, y - 48 + sw, x + 18, y - 44 + sw * 1.5); ctx.lineTo(x, y - 42); ctx.fill();
+    ctx.fillStyle = '#3a3430'; ctx.beginPath(); ctx.ellipse(x + 30, y + 14, 8, 4, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#6a6460'; for (let i = 0; i < 3; i++) ctx.fillRect(x + 25 + i * 4, y + 11, 2, 3);
+  } else if (e.t === 'wcrate') {
+    shadow(ctx, x + 2, y + 2, 14, 5, 0.6);
+    ctx.fillStyle = '#7a5a34'; ctx.fillRect(x - 11, y - 18, 22, 18); ctx.fillStyle = '#9a7a4a'; ctx.fillRect(x - 11, y - 18, 22, 3);
+    ctx.strokeStyle = '#4a3418'; ctx.lineWidth = 1; ctx.strokeRect(x - 11, y - 18, 22, 18); ctx.beginPath(); ctx.moveTo(x - 11, y - 18); ctx.lineTo(x + 11, y); ctx.stroke();
+    ctx.strokeStyle = '#c8a060'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y - 24, 9, 4, 0, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.ellipse(x, y - 27, 7, 3, 0, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = '#c84a3a'; ctx.beginPath(); ctx.moveTo(x - 3, y - 29); ctx.lineTo(x + 3, y - 21); ctx.stroke();
+  } else if (e.t === 'wbell') {
+    const X = e.X || { col: ['#d0d0d0', '#808080', '#404040'], s: 1 }, s = X.s || 1, sw = Math.sin(time * 18) * e.ring * 0.35;
+    shadow(ctx, x, y, 15, 5, 0.6);
+    ctx.fillStyle = '#3a2a1a'; ctx.fillRect(x - 13, y - 34, 3, 34); ctx.fillRect(x + 10, y - 34, 3, 34); ctx.fillRect(x - 14, y - 36, 28, 4);
+    ctx.save(); ctx.translate(x, y - 32); ctx.rotate(sw);
+    const g = ctx.createLinearGradient(-9 * s, 0, 9 * s, 0); g.addColorStop(0, X.col[2]); g.addColorStop(0.4, X.col[0]); g.addColorStop(1, X.col[1]);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-4 * s, 2); ctx.quadraticCurveTo(-6 * s, 10, -9 * s, 18 * s); ctx.lineTo(9 * s, 18 * s); ctx.quadraticCurveTo(6 * s, 10, 4 * s, 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = X.col[2]; ctx.beginPath(); ctx.ellipse(0, 18 * s, 9 * s, 2.5, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#2a2a2a'; ctx.beginPath(); ctx.arc(0, 19 * s, 2, 0, TAU); ctx.fill();
+    ctx.restore();
+    if (e.ring > 0) { ctx.strokeStyle = 'rgba(255,255,240,' + (e.ring * 0.6).toFixed(2) + ')'; ctx.lineWidth = 1.5; for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.arc(x, y - 22, 14 + (1 - e.ring) * 26 + i * 8, -2.4, -0.7); ctx.stroke(); } }
+    if (S.flags['w:bells']) glow(ctx, x, y - 22, 20, 'rgba(255,240,200,0.5)', 0.4);
+  } else if (e.t === 'wbowl') {
+    const lit = !!S.flags.flame3, open = !!S.flags['w:bells'];
+    shadow(ctx, x, y + 2, 34, 11, 0.7);
+    ctx.fillStyle = '#2e2a34'; ctx.beginPath(); ctx.ellipse(x, y - 2, 30, 10, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#4a4652'; ctx.beginPath(); ctx.ellipse(x, y - 5, 28, 9, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#3a3640'; ctx.fillRect(x - 8, y - 22, 16, 18);
+    const g = ctx.createLinearGradient(x - 26, 0, x + 26, 0); g.addColorStop(0, '#3a3440'); g.addColorStop(0.45, '#8a8494'); g.addColorStop(1, '#2a2430'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y - 26, 26, 10, 0, 0, Math.PI); ctx.fill();
+    ctx.fillStyle = lit ? '#6a3010' : open ? '#1a1418' : '#6a6670'; ctx.beginPath(); ctx.ellipse(x, y - 28, 24, 7, 0, 0, TAU); ctx.fill();
+    if (!open) { ctx.fillStyle = '#5a4a3a'; for (let i = -2; i <= 2; i++) { ctx.save(); ctx.translate(x + i * 10, y - 32); ctx.rotate(i * 0.15); ctx.fillRect(-4, -10, 8, 12); ctx.fillStyle = '#7a6a54'; ctx.fillRect(-4, -10, 8, 2); ctx.fillStyle = '#5a4a3a'; ctx.restore(); } }
+    if (lit) {
+      glow(ctx, x, y - 44, 90, 'rgba(210,220,255,0.85)', 0.85 + 0.15 * Math.sin(time * 9));
+      for (let i = 0; i < 4; i++) { const fx = x + Math.sin(time * 8 + i * 1.7) * 6; ctx.fillStyle = ['#a8b8ff', '#d0daff', '#f0f4ff', '#ffffff'][i]; ctx.beginPath(); ctx.moveTo(fx - 18 + i * 4, y - 28); ctx.quadraticCurveTo(fx + Math.sin(time * 12 + i) * 4, y - 74 + i * 9, fx + 18 - i * 4, y - 28); ctx.fill(); }
+    } else if (open) glow(ctx, x, y - 32, 30, 'rgba(180,170,255,0.5)', 0.2 + 0.2 * Math.sin(time * 3));
+    if (e.pulse > 0) { ctx.strokeStyle = 'rgba(230,236,255,' + Math.min(1, e.pulse).toFixed(2) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y - 28, 30 + (2.5 - e.pulse) * 40, 0, TAU); ctx.stroke(); }
+  }
 }
 
 // ===================== UPDATE: AREA =====================
@@ -5167,7 +5648,7 @@ function renderSea() {
   { const zz = seaZoom(); drawHushFog(cam.x, cam.y, W / zz, H / zz); }
   for (let i = 0; i < 5; i++) { const a = time * 0.4 + i * 1.3, gx = boat.x + Math.cos(a) * (180 + i * 30), gy = boat.y + Math.sin(a * 0.8) * (140 + i * 20) - 60, f = Math.sin(time * 8 + i) * 3; ctx.fillStyle = 'rgba(0,20,50,0.18)'; ctx.beginPath(); ctx.ellipse(gx + 30, gy + 50, 5, 2, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(gx - 6, gy - f); ctx.quadraticCurveTo(gx - 3, gy - 3, gx, gy); ctx.quadraticCurveTo(gx + 3, gy - 3, gx + 6, gy - f); ctx.stroke(); }
   drawNight2('sea');
-  drawPost6();
+  drawPost6(); drawPost7();
   drawHushSeaHaze();
   screenGrade(false);
 }
@@ -6011,7 +6492,7 @@ function render() {
   else if (scene === 'ending') renderEnding();
   drawTouchControls();
   try { drawItemRing(); } catch (e) { window.__ringErr = String(e && e.stack || e); }
-  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, get fatal(){return fatalErr ? String(fatalErr.stack || fatalErr) : null}, exp6: { get ents(){return ents}, get A(){return A}, get w(){return ents.find(e=>e.t==='wprime')}, get shades(){return ents.filter(e=>e.t==='wshade'&&!e.dead)}, get race(){return race6}, get sight(){return sightOn}, toggleSight, SOUND, SND_HEART, SND_SHRINE, SND_WRECK, sndQ, soundOpen, get lantern(){return lantern}, set lantern(v){lantern=v}, get pc(){return wpPoolCd} }, exp5: { get ents(){return ents}, get A(){return A}, get beams(){return spBeams}, get roc(){return ents.find(e=>e.t==='roc')}, get disc(){return disc}, spBeamHits, rocSheltered, GALE }, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools, X3, trailDone, get anchors() { return anchors; } }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__g.exp4 = { get lensOn() { return lensOn; }, toggleLens, turnWheel, cisGateOpen, LCACHE, get maw() { return ents.find((q) => q.t === 'maw'); }, get ents() { return ents; }, get A() { return A; }, get bombs() { return bombs; }, get hero() { return hero; }, tideTurnIn, mawHit, nearestInteract, interact, solid }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
+  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, exp7: { objective, drawPost7, drawSeaExp7, get nk(){return nightK()}, STORM, WICK, CROSS, WRECK7, ROPE7, BEAM2, BEAM3, HC_ISLE, crossOK, hushMissing, hwPos7, hushVisible7, tideTurnIn, get hold(){return hold7}, get ents(){return ents} }, get fatal(){return fatalErr ? String(fatalErr.stack || fatalErr) : null}, exp6: { get ents(){return ents}, get A(){return A}, get w(){return ents.find(e=>e.t==='wprime')}, get shades(){return ents.filter(e=>e.t==='wshade'&&!e.dead)}, get race(){return race6}, get sight(){return sightOn}, toggleSight, SOUND, SND_HEART, SND_SHRINE, SND_WRECK, sndQ, soundOpen, get lantern(){return lantern}, set lantern(v){lantern=v}, get pc(){return wpPoolCd} }, exp5: { get ents(){return ents}, get A(){return A}, get beams(){return spBeams}, get roc(){return ents.find(e=>e.t==='roc')}, get disc(){return disc}, spBeamHits, rocSheltered, GALE }, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools, X3, trailDone, get anchors() { return anchors; } }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__g.exp4 = { get lensOn() { return lensOn; }, toggleLens, turnWheel, cisGateOpen, LCACHE, get maw() { return ents.find((q) => q.t === 'maw'); }, get ents() { return ents; }, get A() { return A; }, get bombs() { return bombs; }, get hero() { return hero; }, tideTurnIn, mawHit, nearestInteract, interact, solid }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
   try { drawGpHint(); } catch (e) {}
   if (fatalErr) drawFatal();
   try { drawGpDebug(); } catch (e) {}
@@ -6172,7 +6653,7 @@ function useSlot(dir) {
     if (scene !== 'area') { toast('Bombs only work on land', '#cfd8ff'); return; }
     placeBomb();
   } else if (it === 'lantern') {
-    if (expLantern6()) return;
+    if (expLantern7() || expLantern6()) return;
     if (scene === 'area' && A && A.def.timed) toast('Moonlantern: ' + fmtTime(lantern) + ' of moonlight left', '#d8d0ff');
     else toast('Moonlantern: lit inside the Hollow Temple (' + fmtTime(S.lanternMax) + ' per visit)', '#d8d0ff');
   } else if (it === 'pip') {
