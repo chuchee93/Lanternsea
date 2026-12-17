@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="houses-npcs1-2026-12-17">
+<meta name="lanternsea-build" content="ui-layout1-2026-12-17">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "houses-npcs1-2026-12-17";
+  var BUILD = "ui-layout1-2026-12-17";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -6415,7 +6415,8 @@ function drawScene9() {
 
 // ---------- the Lantern Log (map overlay) ----------
 function drawLog9() {
-  const x = 12, y = 62, w = W - 24, h = H - 62 - 66 - (touchUI ? safe.b : 0);
+  const sideL = typeof mapSide === 'function' && mapSide();
+  const x = 12, y = 62, w = sideL ? mapPanel().x0 - 14 - x : W - 24, h = sideL ? H - 62 - 14 - (touchUI ? safe.b : 0) : H - 62 - 66 - (touchUI ? safe.b : 0);
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 16;
   const pg = ctx.createLinearGradient(0, y, 0, y + h); pg.addColorStop(0, '#f2e4c0'); pg.addColorStop(1, '#dcc89a'); ctx.fillStyle = pg; rr(x, y, w, h, 10); ctx.fill(); ctx.restore();
   ctx.strokeStyle = 'rgba(110,70,30,0.6)'; ctx.lineWidth = 2; rr(x + 4, y + 4, w - 8, h - 8, 8); ctx.stroke();
@@ -8590,13 +8591,18 @@ function advanceDialog() {
 let mapTool = 'red', mapStroke = null;
 function mapKey() { return scene === 'sea' ? 'sea' : A.id; }
 function mapSrc() { return scene === 'sea' ? { w: SEA.w - seaX0(), h: SEA.h, x0: seaX0() } : { w: A.w * T, h: A.h * T, x0: 0 }; }
-function mapRect() { const src = mapSrc(), top = 64, bot = 76, aw = W - 24, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc, fx = (W - w) / 2; return { x: fx - src.x0 * sc, y: top + (ah - h) / 2, w: w + src.x0 * sc, h: scene === 'sea' ? Math.min(h, 2600 * sc) : h, fh: h, sc, fx, fw: w }; }
-function mapTools() { const ids = [['red', 'Red ink'], ['blue', 'Blue ink'], ['erase', 'Eraser'], ['clear', 'Clear'], ['log', 'Log'], ['items', 'Items'], ['music', S.music ? 'Music On' : 'Music Off'], ['save', 'Save'], ['close', 'Close']]; const bw = Math.min(84, (W - 24) / ids.length - 6); return ids.map((t, i) => ({ id: t[0], label: t[1], x: W / 2 + (i - (ids.length - 1) / 2) * (bw + 6), y: H - 40 - (touchUI ? safe.b : 0), w: bw, h: 34 })); }
+function mapSide() { return W > H; }
+function mapPanel() { const pw = clamp(W * 0.33, 236, 320), x1 = W - safe.r - 10; return { x0: x1 - pw, x1, pw }; }
+function mapRect() { const src = mapSrc(); if (mapSide()) { const P = mapPanel(), top = 62, bot = 14 + (touchUI ? safe.b : 0), L = safe.l + 12, aw = P.x0 - 14 - L, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc, fx = L + (aw - w) / 2; return { x: fx - src.x0 * sc, y: top + (ah - h) / 2, w: w + src.x0 * sc, h: scene === 'sea' ? Math.min(h, 2600 * sc) : h, fh: h, sc, fx, fw: w }; }
+  const top = 64, bot = 76, aw = W - 24, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc, fx = (W - w) / 2; return { x: fx - src.x0 * sc, y: top + (ah - h) / 2, w: w + src.x0 * sc, h: scene === 'sea' ? Math.min(h, 2600 * sc) : h, fh: h, sc, fx, fw: w }; }
+function mapTools() { const ids = [['red', 'Red ink'], ['blue', 'Blue ink'], ['erase', 'Eraser'], ['clear', 'Clear'], ['log', 'Log'], ['items', 'Items'], ['music', S.music ? 'Music On' : 'Music Off'], ['save', 'Save'], ['touchui', 'Touch Layout'], ['close', 'Close']];
+  if (mapSide()) { const P = mapPanel(), cols = 2, rows = Math.ceil(ids.length / cols), gap = 8, pad = 10, top = 16 + safe.t, bot = 12 + (touchUI ? safe.b : 0); const bw = (P.pw - pad * 2 - gap) / cols, bh = clamp((H - top - bot - gap * (rows - 1)) / rows, 30, 46); const gh = bh * rows + gap * (rows - 1), y0 = top + (H - top - bot - gh) / 2 + bh / 2; return ids.map((t, i) => ({ id: t[0], label: t[1], col: i % cols, row: Math.floor(i / cols), cols, x: P.x0 + pad + bw / 2 + (i % cols) * (bw + gap), y: y0 + Math.floor(i / cols) * (bh + gap), w: bw, h: bh })); }
+  const cols = 5, bw = Math.min(120, (W - 24) / cols - 6); return ids.map((t, i) => ({ id: t[0], label: t[1], col: i % cols, row: Math.floor(i / cols), cols, x: W / 2 + ((i % cols) - (cols - 1) / 2) * (bw + 6), y: H - 40 - (touchUI ? safe.b : 0) - (1 - Math.floor(i / cols)) * 40, w: bw, h: 34 })); }
 function drawMapOverlay() {
   ctx.fillStyle = 'rgba(6,6,16,0.82)'; ctx.fillRect(0, 0, W, H);
   const r = mapRect();
-  ctx.font = FONT(700, 18); ctx.textAlign = 'center'; ctx.fillStyle = '#ffe8b0'; ctx.fillText(scene === 'sea' ? seaChartTitle() : A.def.name, W / 2, 40);
-  ctx.font = FONT(500, 12); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillText('Draw notes with your finger. They\'re saved for this area.', W / 2, 56);
+  ctx.font = FONT(700, 18); ctx.textAlign = 'center'; ctx.fillStyle = '#ffe8b0'; ctx.fillText(scene === 'sea' ? seaChartTitle() : A.def.name, mapSide() ? (safe.l + mapPanel().x0) / 2 : W / 2, 40);
+  ctx.font = FONT(500, 12); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillText('Draw notes with your finger. They\'re saved for this area.', mapSide() ? (safe.l + mapPanel().x0) / 2 : W / 2, 56);
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 16; ctx.fillStyle = '#e8d8b0'; ctx.fillRect(r.fx - 8, r.y - 8, r.fw + 16, r.fh + 16); ctx.restore();
   ctx.imageSmoothingEnabled = scene === 'sea';
   if (scene === 'sea') {
@@ -8615,6 +8621,7 @@ function drawMapOverlay() {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const st of notes.concat(mapStroke ? [mapStroke] : [])) { ctx.strokeStyle = st.c === 'blue' ? '#1a4ad8' : '#d81a2a'; ctx.lineWidth = 3; ctx.beginPath(); st.p.forEach((q, i) => { const x = r.x + q[0] * r.w, y = r.y + q[1] * r.h; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); }
   if (mapLog9) drawLog9();
+  if (mapSide()) { const P = mapPanel(); panel(P.x0, 10 + safe.t, P.pw, H - 20 - safe.t - (touchUI ? safe.b : 0), 14); ctx.font = FONT(800, 11); ctx.textAlign = 'center'; }
   mapTools().forEach((t, ti) => { const sel = t.id === mapTool || (t.id === 'log' && mapLog9); const gsel = typeof gp !== 'undefined' && gp.using && gp.mapSel === ti; ctx.fillStyle = sel ? '#e8c878' : 'rgba(40,36,70,0.95)'; rr(t.x - t.w / 2, t.y - t.h / 2, t.w, t.h, 10); ctx.fill(); ctx.strokeStyle = 'rgba(232,200,120,0.8)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.font = FONT(700, 12); ctx.textAlign = 'center'; ctx.fillStyle = sel ? '#2a1a08' : t.id === 'red' ? '#ff8a8a' : t.id === 'blue' ? '#9ab8ff' : '#fff'; ctx.fillText(t.label, t.x, t.y + 4); if (gsel) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; rr(t.x - t.w / 2 - 3, t.y - t.h / 2 - 3, t.w + 6, t.h + 6, 12); ctx.stroke(); } });
 }
 // ---------- shop ----------
@@ -8754,6 +8761,142 @@ function renderEnding() {
   ctx.font = FONT(500, 13); ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillText('To be continued... Tap to return to the title, then Continue to begin the next chapter.', W / 2, H * 0.85 + 24);
   ctx.globalAlpha = 1;
   if (fade.a > 0) { ctx.fillStyle = 'rgba(4,4,12,' + fade.a + ')'; ctx.fillRect(0, 0, W, H); }
+}
+
+// ===================== TOUCH UI LAYOUT (custom positions / scales, ui-layout1) =====================
+const TL_KEY = 'lanternsea_touch_layout_v1';
+let tlSaved = (() => { try { const j = JSON.parse(localStorage.getItem(TL_KEY) || 'null'); return j && typeof j === 'object' ? j : {}; } catch (e) { return {}; } })();
+let tlEdit = null; // { data, sel, drag, back }
+function tlData() { return tlEdit ? tlEdit.data : tlSaved; }
+function tlEntry(id) { const d = tlData()[id]; return d && typeof d === 'object' && isFinite(d.x) && isFinite(d.y) ? d : null; }
+function tlScale(id) { const d = tlEntry(id); return d ? clamp(+d.s || 1, 0.6, 1.5) : 1; }
+// place a control: custom center (fractions of W/H) or default, scaled, clamped fully on screen
+function tlPlace(id, x, y, r, ext) {
+  const d = tlEntry(id), s = tlScale(id), rr = r * s, e = (ext || 0) * s;
+  let cx = d ? d.x * W : x, cy = d ? d.y * H : y;
+  const m = 2, ex = Math.max(rr, e);
+  cx = clamp(cx, safe.l + ex + m, W - safe.r - ex - m); cy = clamp(cy, safe.t + rr + m, H - safe.b - rr - m);
+  return { x: cx, y: cy, r: rr, s };
+}
+const _ctrlLayoutTL = ctrlLayout;
+ctrlLayout = function () {
+  const c = _ctrlLayoutTL();
+  const j = tlPlace('joy', c.joy.x, c.joy.y, c.R), a = tlPlace('a', c.a.x, c.a.y, c.a.r), b = tlPlace('b', c.b.x, c.b.y, c.b.r);
+  c.R = j.r; c.joy = { x: j.x, y: j.y, r: j.r }; c.br = b.r;
+  c.a = { x: a.x, y: a.y, r: a.r }; c.b = { x: b.x, y: b.y, r: b.r };
+  return c;
+};
+const _ringLayoutTL = itemRingLayout;
+itemRingLayout = function () {
+  const L = _ringLayoutTL(), d = tlEntry('ring'), s = tlScale('ring');
+  if (!d && s === 1) return L;
+  const size = L.size * s, slotR = (L.size / 2 - L.slots.up.r === 0 ? 15 : L.slots.up.r) * s;
+  const p = tlPlace('ring', L.cx, L.cy, L.size / 2, L.size / 2 + 2);
+  const cx = p.x, cy = p.y, sr = L.slots.up.r * s, arm = size / 2 - sr;
+  return { cx, cy, size, top: cy - size / 2, bottom: cy + size / 2, left: cx - size / 2, right: cx + size / 2,
+    slots: { up: { x: cx, y: cy - arm, r: sr }, down: { x: cx, y: cy + arm, r: sr }, left: { x: cx - arm, y: cy, r: sr }, right: { x: cx + arm, y: cy, r: sr } } };
+};
+const _uiButtonsTL = uiButtons;
+uiButtons = function () {
+  const b = _uiButtonsTL();
+  for (const q of b) if (q.id === 'map') { const p = tlPlace('map', q.x, q.y, q.r); q.x = p.x; q.y = p.y; q.r = p.r; }
+  return b;
+};
+function tlControls() {
+  // controls shown in the editor: defaults computed with no custom data, then placed with the working data
+  const work = tlEdit ? tlEdit.data : null, out = [];
+  if (tlEdit) tlEdit.data = tlSaved;
+  const c0 = _ctrlLayoutTL(), R0 = clamp(Math.min(W, H) * 0.085, 27, 40);
+  const m0 = { x: W - R0 * 0.8 - 10, y: R0 * 0.8 + 10, r: R0 * 0.72 };
+  const L0 = _ringLayoutTL();
+  if (tlEdit) tlEdit.data = work;
+  const push = (id, label, x, y, r, ext) => { const p = tlPlace(id, x, y, r, ext); out.push({ id, label, x: p.x, y: p.y, r: p.r, ext: Math.max(p.r, (ext || 0) * p.s) }); };
+  push('joy', 'Move', c0.joy.x, c0.joy.y, c0.R);
+  push('a', 'A', c0.a.x, c0.a.y, c0.a.r);
+  push('b', 'B', c0.b.x, c0.b.y, c0.b.r);
+  push('map', 'Map', m0.x, m0.y, m0.r);
+  push('ring', 'Items', L0.cx, L0.cy, L0.size / 2, L0.size / 2 + 2);
+  return out;
+}
+function openTouchEditor() {
+  tlEdit = { data: JSON.parse(JSON.stringify(tlSaved)), sel: null, drag: null, back: 'map' };
+  overlay = 'touchui'; mapLog9 = false; SFX.tick();
+}
+function tlClose(saveIt) {
+  if (!tlEdit) return;
+  if (saveIt) { tlSaved = tlEdit.data; try { if (Object.keys(tlSaved).length) localStorage.setItem(TL_KEY, JSON.stringify(tlSaved)); else localStorage.removeItem(TL_KEY); } catch (e) {} }
+  const back = tlEdit.back; tlEdit = null; overlay = back; SFX.tick();
+}
+function tlBar() {
+  const ids = [['cancel', 'Cancel', 84], ['reset', 'Reset Defaults', 124], ['save', 'Save', 76], ['minus', '\u2212', 40], ['plus', '+', 40]];
+  const gap = 8, tot = ids.reduce((a, t) => a + t[2], 0) + gap * (ids.length - 1);
+  let x = W / 2 - tot / 2; const y = safe.t + 8, h = 34;
+  return ids.map((t) => { const b = { id: t[0], label: t[1], x: x + t[2] / 2, y: y + h / 2, w: t[2], h }; x += t[2] + gap; return b; });
+}
+function tlDown(e, sx, sy) {
+  if (!tlEdit) return;
+  for (const b of tlBar()) if (Math.abs(sx - b.x) < b.w / 2 + 2 && Math.abs(sy - b.y) < b.h / 2 + 4) {
+    if (b.id === 'cancel') tlClose(false);
+    else if (b.id === 'save') tlClose(true);
+    else if (b.id === 'reset') { tlEdit.data = {}; SFX.tick(); }
+    else if (tlEdit.sel) { const id = tlEdit.sel, cur = tlEntry(id), c = tlControls().find((q) => q.id === id); const s = clamp(tlScale(id) + (b.id === 'plus' ? 0.1 : -0.1), 0.6, 1.5); tlEdit.data[id] = { x: cur ? cur.x : c.x / W, y: cur ? cur.y : c.y / H, s: Math.round(s * 100) / 100 }; SFX.tick(); }
+    return;
+  }
+  const cs = tlControls(); let best = null, bd = 1e9;
+  for (const c of cs) { const d = dist(sx, sy, c.x, c.y); if (d < c.ext + 10 && d < bd) { bd = d; best = c; } }
+  if (best) { tlEdit.sel = best.id; tlEdit.drag = { id: best.id, pid: e.pointerId, ox: best.x - sx, oy: best.y - sy }; try { cv.setPointerCapture(e.pointerId); } catch (er) {} }
+  else tlEdit.sel = null;
+}
+function tlMove(e, sx, sy) {
+  if (!tlEdit || !tlEdit.drag || tlEdit.drag.pid !== e.pointerId) return;
+  const d = tlEdit.drag, c = tlControls().find((q) => q.id === d.id); if (!c) return;
+  const cur = tlEdit.data[d.id] || {};
+  tlEdit.data[d.id] = { x: clamp(sx + d.ox, 0, W) / W, y: clamp(sy + d.oy, 0, H) / H, s: cur.s || tlScale(d.id) };
+}
+function tlUp(e) { if (tlEdit && tlEdit.drag && tlEdit.drag.pid === e.pointerId) tlEdit.drag = null; }
+function drawTouchEditor() {
+  if (overlay !== 'touchui' || !tlEdit) return;
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  // live gameplay controls drawn at their working positions
+  const o = overlay; overlay = null; const u = gp.using; gp.using = false;
+  try { drawButtons(); } catch (e) {}
+  try { drawTouchControls(); } catch (e) {}
+  try { drawItemRing(); } catch (e) {}
+  overlay = o; gp.using = u;
+  for (const c of tlControls()) {
+    const sel = tlEdit.sel === c.id;
+    ctx.beginPath(); ctx.arc(c.x, c.y, c.ext + 5, 0, TAU);
+    ctx.setLineDash(sel ? [] : [5, 4]); ctx.strokeStyle = sel ? '#8fffe0' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = sel ? 3 : 1.5; ctx.stroke(); ctx.setLineDash([]);
+    ctx.font = FONT(800, 11); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const ly = c.y + c.ext + 14 < H - 4 ? c.y + c.ext + 14 : c.y - c.ext - 12;
+    const tw = ctx.measureText(c.label).width + 10;
+    ctx.fillStyle = 'rgba(10,8,24,0.8)'; rr(c.x - tw / 2, ly - 8, tw, 16, 6); ctx.fill();
+    ctx.fillStyle = sel ? '#8fffe0' : '#fff4d0'; ctx.fillText(c.label, c.x, ly + 0.5);
+  }
+  // hint under the toolbar
+  ctx.font = FONT(600, 11); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const hint = tlEdit.sel ? 'Drag to move · − / + to resize (' + Math.round(tlScale(tlEdit.sel) * 100) + '%)' : 'Tap a control, then drag it · − / + to resize';
+  const hw = ctx.measureText(hint).width + 16, hy = safe.t + 8 + 34 + 14;
+  ctx.fillStyle = 'rgba(10,8,24,0.7)'; rr(W / 2 - hw / 2, hy - 9, hw, 18, 8); ctx.fill(); ctx.fillStyle = 'rgba(255,244,208,0.9)'; ctx.fillText(hint, W / 2, hy + 0.5);
+  for (const b of tlBar()) {
+    const dis = (b.id === 'minus' || b.id === 'plus') && !tlEdit.sel;
+    ctx.globalAlpha = dis ? 0.45 : 1;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; rr(b.x - b.w / 2, b.y - b.h / 2 + 3, b.w, b.h, 10); ctx.fill();
+    const g = ctx.createLinearGradient(0, b.y - b.h / 2, 0, b.y + b.h / 2);
+    if (b.id === 'save') { g.addColorStop(0, '#ffe7a0'); g.addColorStop(1, '#d8962a'); } else { g.addColorStop(0, 'rgba(60,54,100,0.96)'); g.addColorStop(1, 'rgba(28,24,52,0.96)'); }
+    ctx.fillStyle = g; rr(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 10); ctx.fill();
+    ctx.strokeStyle = 'rgba(232,200,120,0.85)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = b.id === 'save' ? '#3a2208' : '#fff4d0'; ctx.font = FONT(800, b.id === 'minus' || b.id === 'plus' ? 20 : 13); ctx.fillText(b.label, b.x, b.y + 1);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+function mapGridNav(dx, dy) {
+  const ts = mapTools(), n = ts.length; let i = clamp(gp.mapSel | 0, 0, n - 1);
+  const cols = ts[0].cols || n, col = ts[i].col | 0, row = ts[i].row | 0, rows = Math.ceil(n / cols);
+  if (dx) { const inRow = ts.map((t, k) => k).filter((k) => ts[k].row === row); const p = inRow.indexOf(i); i = inRow[(p + dx + inRow.length) % inRow.length]; }
+  else if (dy) { for (let k = 1; k <= rows; k++) { const nr = (row + dy * k + rows * 2) % rows; const cand = ts.map((t, q) => q).filter((q) => ts[q].row === nr); if (cand.length) { i = cand[Math.min(col, cand.length - 1)]; break; } } }
+  gp.mapSel = i; SFX.tick();
 }
 // ===================== AUDIO HOOKS (audio1) =====================
 if (typeof toggleLens === 'function') { const _f = toggleLens; toggleLens = function () { const r = _f.apply(this, arguments); try { SFX.lens(); } catch (e) {} return r; }; }
@@ -8962,7 +9105,8 @@ function gpMenuMove(dx, dy) {
     SFX.tick(); return;
   }
   if (overlay === 'shop') { const n = shopRows().length; gp.shopSel = (gp.shopSel + step + n) % n; SFX.tick(); return; }
-  if (overlay === 'map') { if (horiz) { const n = mapTools().length; gp.mapSel = (gp.mapSel + step + n) % n; SFX.tick(); } return; }
+  if (overlay === 'touchui') return;
+  if (overlay === 'map') { if (mapSide() || !horiz) { if (mapSide()) mapGridNav(horiz ? step : 0, horiz ? 0 : step); else { const n = mapTools().length; gp.mapSel = (gp.mapSel + step + n) % n; SFX.tick(); } } else { const n = mapTools().length; gp.mapSel = (gp.mapSel + step + n) % n; SFX.tick(); } return; }
   if (overlay === 'items') { remapMove(horiz ? step : 0, horiz ? 0 : step); return; }
 }
 function gpConfirm() {
@@ -9013,10 +9157,10 @@ function pollGamepad(dt) {
     let nx = dx || (Math.abs(ax) > 0.5 ? Math.sign(ax) : 0), ny = dy || (Math.abs(ay) > 0.5 ? Math.sign(ay) : 0);
     // title and shop are vertical lists; left/right also moves
     const dir = (scene === 'title' && title.phase === 'confirm') || overlay === 'map' ? (nx || 0) : (ny || nx || 0);
-    const key = (scene === 'title' && title.phase === 'confirm') || overlay === 'map' ? nx : (ny || nx);
+    const key = (scene === 'title' && title.phase === 'confirm') || overlay === 'map' ? (nx || ny) : (ny || nx);
     if (key) {
-      if (gp.navDir !== key) { gp.navDir = key; gp.navT = 0.38; gpMenuMove(overlay === 'items' ? nx : (overlay === 'map' || (scene === 'title' && title.phase === 'confirm') ? nx : 0), overlay === 'items' ? ny : (overlay === 'map' || (scene === 'title' && title.phase === 'confirm') ? 0 : (ny || nx))); }
-      else { gp.navT -= dt; if (gp.navT <= 0) { gp.navT = 0.16; gpMenuMove(overlay === 'items' ? nx : (overlay === 'map' || (scene === 'title' && title.phase === 'confirm') ? nx : 0), overlay === 'items' ? ny : (overlay === 'map' || (scene === 'title' && title.phase === 'confirm') ? 0 : (ny || nx))); } }
+      if (gp.navDir !== key) { gp.navDir = key; gp.navT = 0.38; gpMenuMove(overlay === 'items' ? nx : (overlay === 'map' || (scene === 'title' && title.phase === 'confirm') ? nx : 0), overlay === 'items' ? ny : (overlay === 'map' ? ny : ((scene === 'title' && title.phase === 'confirm') ? 0 : (ny || nx)))); }
+      else { gp.navT -= dt; if (gp.navT <= 0) { gp.navT = 0.16; gpMenuMove(overlay === 'items' ? nx : (overlay === 'map' || (scene === 'title' && title.phase === 'confirm') ? nx : 0), overlay === 'items' ? ny : (overlay === 'map' ? ny : ((scene === 'title' && title.phase === 'confirm') ? 0 : (ny || nx)))); } }
     } else gp.navDir = 0;
   } else gp.navDir = 0;
   if (gpEdge(p, A)) gpConfirm();
@@ -9070,6 +9214,7 @@ function continueGame() {
   });
 }
 function mapToolAction(id) {
+  if (id === 'touchui') { openTouchEditor(); return; }
   if (id === 'close') { overlay = null; mapLog9 = false; }
   else if (id === 'log') mapLog9 = !mapLog9;
   else if (id === 'clear') { S.notes[mapKey()] = []; save(); }
@@ -9124,6 +9269,7 @@ function titleActivate(id) {
 }
 function showTitleMenu() { title.navKeys = false; title.saved = hasSave(); title.phase = 'menu'; title.shownAt = performance.now(); title.sel = 0; title.press = null; }
 function onDown(e) {
+  if (overlay === 'touchui' && tlEdit) { if (e.cancelable) e.preventDefault(); const [tx, ty] = evPos(e); tlDown(e, tx, ty); return; }
   if (e.pointerType === 'touch' || e.pointerType === 'pen') gpRelease();
   initAudio(); try { cv.focus({ preventScroll: true }); } catch (er) {}
   if (e.cancelable) e.preventDefault();
@@ -9155,6 +9301,7 @@ function onDown(e) {
 function eraseAt(sx, sy) { const r = mapRect(), list = S.notes[mapKey()] || []; const keep = list.filter(st => !st.p.some(q => dist(r.x + q[0] * r.w, r.y + q[1] * r.h, sx, sy) < 14)); if (keep.length !== list.length) { S.notes[mapKey()] = keep; save(); } }
 function pathLen(p) { let l = 0; for (let i = 1; i < p.length; i++) l += dist(p[i - 1][0], p[i - 1][1], p[i][0], p[i][1]); return l; }
 function onMove(e) {
+  if (overlay === 'touchui' && tlEdit) { if (e.cancelable) e.preventDefault(); const [tx, ty] = evPos(e); tlMove(e, tx, ty); return; }
   if (joy.active && e.pointerId === joy.id) { if (e.cancelable) e.preventDefault(); const [jx, jy] = evPos(e); joyUpdate(jx, jy); return; }
   if (!ptr || e.pointerId !== ptr.id) return;
   if (e.cancelable) e.preventDefault();
@@ -9167,6 +9314,7 @@ function onMove(e) {
   else if (ptr.mode === 'route' && routeDraw) { const l = routeDraw[routeDraw.length - 1]; if (dist(l[0], l[1], wx, wy) > 14 && routeDraw.length < 300) routeDraw.push([wx, wy]); }
 }
 function onUp(e) {
+  if (overlay === 'touchui' && tlEdit) { tlUp(e); return; }
   if (scene === 'title') { if (e.type === 'pointercancel') { title.press = null; return; } titleUp(e); return; }
   if (joy.active && e.pointerId === joy.id) { joyEnd(); return; }
   if (padIds.a === e.pointerId) { padIds.a = null; return; }
@@ -9215,6 +9363,8 @@ function onKey(e, down) {
   if (scene === 'ending') { if ((code === 'Enter' || code === 'Space') && endingT > 4) startFade(() => { scene = 'title'; mood = 'title'; showTitleMenu(); }); return; }
   if (dialog) { if (code === 'Space' || code === 'Enter' || code === 'KeyE') advanceDialog(); return; }
   if (overlay === 'items' && code === 'Escape') { remapBack(); return; }
+  if (overlay === 'touchui') { if (code === 'Escape') tlClose(false); else if (code === 'Enter') tlClose(true); return; }
+  if (overlay === 'map' && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','Space'].includes(code)) { if (!down || e.repeat) return; if (code === 'Enter' || code === 'Space') { const t = mapTools()[gp.mapSel]; if (t) mapToolAction(t.id); } else mapGridNav(code === 'ArrowLeft' ? -1 : code === 'ArrowRight' ? 1 : 0, code === 'ArrowUp' ? -1 : code === 'ArrowDown' ? 1 : 0); return; }
   if (overlay) { if (code === 'Escape' || code === 'KeyM' || (overlay === 'shop' && code === 'Enter')) overlay = null; if (overlay === 'shop' && /Digit[123]/.test(code)) buy(SHOP[+code.slice(5) - 1]); return; }
   if (code === 'KeyM') { overlay = 'map'; return; }
   if (code === 'KeyH') { scene === 'sea' ? say([objective()], 'Pip') : pipHint(); return; }
@@ -9316,7 +9466,8 @@ function render() {
   else if (scene === 'ending') renderEnding();
   drawTouchControls();
   try { drawItemRing(); } catch (e) { window.__ringErr = String(e && e.stack || e); }
-  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, exp8: { get skiff(){return skiff8}, get lens(){return lensOn}, get sight(){return sightOn}, get sing(){return sing8T}, get ents(){return ents}, get A(){return A}, get epi(){return epi8}, get flood(){return A && A.fl}, startSeaPhase8, restartPhase8, startPhase8, hwPos7, litCount8, bossRetry8, objective: expObjective8, finishEpi8 }, exp7: { objective, drawPost7, drawSeaExp7, get nk(){return nightK()}, STORM, WICK, CROSS, WRECK7, ROPE7, BEAM2, BEAM3, HC_ISLE, crossOK, hushMissing, hwPos7, hushVisible7, tideTurnIn, get hold(){return hold7}, get ents(){return ents} }, get fatal(){return fatalErr ? String(fatalErr.stack || fatalErr) : null}, exp6: { get ents(){return ents}, get A(){return A}, get w(){return ents.find(e=>e.t==='wprime')}, get shades(){return ents.filter(e=>e.t==='wshade'&&!e.dead)}, get race(){return race6}, get sight(){return sightOn}, toggleSight, SOUND, SND_HEART, SND_SHRINE, SND_WRECK, sndQ, soundOpen, get lantern(){return lantern}, set lantern(v){lantern=v}, get pc(){return wpPoolCd} }, exp5: { get ents(){return ents}, get A(){return A}, get beams(){return spBeams}, get roc(){return ents.find(e=>e.t==='roc')}, get disc(){return disc}, spBeamHits, rocSheltered, GALE }, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools, X3, trailDone, get anchors() { return anchors; } }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__g.exp9 = exp9Debug(); window.__g.exp4 = { get lensOn() { return lensOn; }, toggleLens, turnWheel, cisGateOpen, LCACHE, get maw() { return ents.find((q) => q.t === 'maw'); }, get ents() { return ents; }, get A() { return A; }, get bombs() { return bombs; }, get hero() { return hero; }, tideTurnIn, mawHit, nearestInteract, interact, solid }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
+  try { drawTouchEditor(); } catch (e) { window.__tlErr = String(e && e.stack || e); }
+  if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get tlEdit(){return tlEdit}, get tlSaved(){return tlSaved}, tlControls, tlBar, mapTools, mapRect, mapPanel, get W(){return W}, exp8: { get skiff(){return skiff8}, get lens(){return lensOn}, get sight(){return sightOn}, get sing(){return sing8T}, get ents(){return ents}, get A(){return A}, get epi(){return epi8}, get flood(){return A && A.fl}, startSeaPhase8, restartPhase8, startPhase8, hwPos7, litCount8, bossRetry8, objective: expObjective8, finishEpi8 }, exp7: { objective, drawPost7, drawSeaExp7, get nk(){return nightK()}, STORM, WICK, CROSS, WRECK7, ROPE7, BEAM2, BEAM3, HC_ISLE, crossOK, hushMissing, hwPos7, hushVisible7, tideTurnIn, get hold(){return hold7}, get ents(){return ents} }, get fatal(){return fatalErr ? String(fatalErr.stack || fatalErr) : null}, exp6: { get ents(){return ents}, get A(){return A}, get w(){return ents.find(e=>e.t==='wprime')}, get shades(){return ents.filter(e=>e.t==='wshade'&&!e.dead)}, get race(){return race6}, get sight(){return sightOn}, toggleSight, SOUND, SND_HEART, SND_SHRINE, SND_WRECK, sndQ, soundOpen, get lantern(){return lantern}, set lantern(v){lantern=v}, get pc(){return wpPoolCd} }, exp5: { get ents(){return ents}, get A(){return A}, get beams(){return spBeams}, get roc(){return ents.find(e=>e.t==='roc')}, get disc(){return disc}, spBeamHits, rocSheltered, GALE }, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools, X3, trailDone, get anchors() { return anchors; } }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__g.exp9 = exp9Debug(); window.__g.exp4 = { get lensOn() { return lensOn; }, toggleLens, turnWheel, cisGateOpen, LCACHE, get maw() { return ents.find((q) => q.t === 'maw'); }, get ents() { return ents; }, get A() { return A; }, get bombs() { return bombs; }, get hero() { return hero; }, tideTurnIn, mawHit, nearestInteract, interact, solid }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
   void 0; // cam1: controller hint removed
   if (fatalErr) drawFatal();
   try { drawGpDebug(); } catch (e) {}
