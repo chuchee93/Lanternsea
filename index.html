@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="saveslots1-2026-12-17">
+<meta name="lanternsea-build" content="saveslots2-2026-12-17">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "saveslots1-2026-12-17";
+  var BUILD = "saveslots2-2026-12-17";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -8956,36 +8956,80 @@ function drawDeleteConfirm() {
 }
 
 // ---- rename modal (HTML input, works on iPhone Safari and sandboxed viewers) ----
+// saveslots2: iOS fixes. The window capture-phase gestureRescan used to refocus the canvas on every
+// keydown/touch, which blurred this input so typing did nothing. The card is pinned to the top so the
+// landscape iOS keyboard never covers it, and the viewport is scrolled back to (0,0) when it closes.
 let renameEl = null;
+function renameModalOpen(e) {
+  if (renameEl) return true;
+  const t = e && e.target, ae = document.activeElement;
+  const isField = (n) => n && (n.tagName === 'INPUT' || n.tagName === 'TEXTAREA' || n.isContentEditable);
+  return !!(isField(t) || isField(ae));
+}
+function lsResetViewport() {
+  const fix = () => {
+    try { window.scrollTo(0, 0); } catch (e) {}
+    try { document.documentElement.scrollTop = 0; document.body.scrollTop = 0; } catch (e) {}
+    try { winResize(); } catch (e) {}
+    try { render(); } catch (e) {}
+  };
+  fix(); [50, 180, 350, 600].forEach((d) => setTimeout(fix, d));
+}
+let renameVV = null;
+function renameSyncVV() {
+  if (!renameEl) return;
+  const vv = window.visualViewport;
+  try {
+    if (vv) { renameEl.style.top = Math.round(vv.offsetTop) + 'px'; renameEl.style.height = Math.round(vv.height) + 'px'; renameEl.style.bottom = 'auto'; }
+  } catch (e) {}
+}
+function renameVVChange() { if (renameEl) renameSyncVV(); else lsResetViewport(); }
 function openRenameModal(i) {
-  closeRenameModal();
+  closeRenameModal(true);
   title.renaming = true; title.renameSlot = i;
-  const host = document.body;
   const ov = document.createElement('div');
   ov.id = 'ls-rename';
-  ov.setAttribute('style', 'position:fixed;inset:0;z-index:99999;background:rgba(4,4,14,0.7);display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;');
+  ov.setAttribute('style', 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:rgba(4,4,14,0.7);display:flex;align-items:flex-start;justify-content:center;padding-top:max(8px, env(safe-area-inset-top, 0px));box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;-webkit-user-select:text;user-select:text;');
   const box = document.createElement('div');
-  box.setAttribute('style', 'background:linear-gradient(#34284e,#18122c);border:2px solid rgba(255,226,160,0.6);border-radius:16px;padding:16px 18px;width:min(320px,88vw);box-shadow:0 10px 30px rgba(0,0,0,0.6);color:#fff2c8;text-align:center;');
-  const h = document.createElement('div'); h.textContent = 'Rename Slot ' + (i + 1); h.setAttribute('style', 'font-weight:800;font-size:18px;margin-bottom:10px;');
+  box.setAttribute('style', 'background:linear-gradient(#34284e,#18122c);border:2px solid rgba(255,226,160,0.6);border-radius:14px;padding:8px 12px 10px;width:min(420px,92vw);box-shadow:0 10px 30px rgba(0,0,0,0.6);color:#fff2c8;text-align:center;box-sizing:border-box;');
+  const h = document.createElement('div'); h.textContent = 'Rename Slot ' + (i + 1); h.setAttribute('style', 'font-weight:800;font-size:15px;margin-bottom:6px;');
+  const irow = document.createElement('div'); irow.setAttribute('style', 'display:flex;align-items:center;gap:6px;');
   const inp = document.createElement('input');
   inp.type = 'text'; inp.maxLength = SLOT_NAME_MAX; inp.value = slotsDB ? slotsDB.slots[i].name : slotDefaultName(i);
-  inp.setAttribute('autocomplete', 'off'); inp.setAttribute('enterkeyhint', 'done');
-  inp.setAttribute('style', 'width:100%;box-sizing:border-box;font-size:17px;padding:9px 10px;border-radius:10px;border:1px solid rgba(255,226,160,0.6);background:#0e0a1e;color:#fff;outline:none;');
-  const row = document.createElement('div'); row.setAttribute('style', 'display:flex;gap:10px;margin-top:12px;');
-  const mk = (txt, primary) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.setAttribute('style', 'flex:1;padding:10px 0;border-radius:22px;border:none;font-weight:800;font-size:16px;' + (primary ? 'background:linear-gradient(#ffe7a0,#d8962a);color:#2a1a08;' : 'background:linear-gradient(#cfc8ff,#7a6ad8);color:#fff;')); return b; };
+  inp.setAttribute('autocomplete', 'off'); inp.setAttribute('autocorrect', 'off'); inp.setAttribute('autocapitalize', 'words'); inp.setAttribute('spellcheck', 'false'); inp.setAttribute('enterkeyhint', 'done');
+  inp.style.cssText = 'flex:1;min-width:0;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,226,160,0.6);background:#0e0a1e;color:#fff;outline:none;-webkit-user-select:text !important;user-select:text !important;-webkit-touch-callout:default !important;touch-action:manipulation !important;font-size:16px !important;';
+  const clr = document.createElement('button'); clr.type = 'button'; clr.textContent = '\u00d7'; clr.setAttribute('aria-label', 'Clear name');
+  clr.setAttribute('style', 'flex:0 0 38px;height:38px;border-radius:19px;border:1px solid rgba(255,226,160,0.5);background:#0e0a1e;color:#ffe8b0;font-size:22px;line-height:1;touch-action:manipulation;');
+  const row = document.createElement('div'); row.setAttribute('style', 'display:flex;gap:10px;margin-top:8px;');
+  const mk = (txt, primary) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.setAttribute('style', 'flex:1;padding:8px 0;border-radius:22px;border:none;font-weight:800;font-size:16px;touch-action:manipulation;' + (primary ? 'background:linear-gradient(#ffe7a0,#d8962a);color:#2a1a08;' : 'background:linear-gradient(#cfc8ff,#7a6ad8);color:#fff;')); return b; };
   const ok = mk('Save', true), cancel = mk('Cancel', false);
   const stop = (e) => e.stopPropagation();
-  ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'keydown', 'keyup'].forEach((t) => ov.addEventListener(t, stop));
+  ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'keydown', 'keyup', 'keypress'].forEach((t) => ov.addEventListener(t, stop));
   const done = (keep) => { if (keep) { renameSlot(i, inp.value); try { SFX.chime(); } catch (e) {} } closeRenameModal(); };
   ok.addEventListener('click', () => done(true));
   cancel.addEventListener('click', () => done(false));
+  // clear button: keep focus in the input (pointerdown default would blur it)
+  clr.addEventListener('pointerdown', (e) => { e.preventDefault(); });
+  clr.addEventListener('mousedown', (e) => { e.preventDefault(); });
+  clr.addEventListener('click', () => { inp.value = ''; try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); } });
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); done(false); } });
+  inp.addEventListener('blur', () => { setTimeout(() => { if (!renameEl) lsResetViewport(); else { try { window.scrollTo(0, 0); } catch (e) {} renameSyncVV(); } }, 60); });
+  irow.appendChild(inp); irow.appendChild(clr);
   row.appendChild(ok); row.appendChild(cancel);
-  box.appendChild(h); box.appendChild(inp); box.appendChild(row); ov.appendChild(box);
-  host.appendChild(ov); renameEl = ov;
-  setTimeout(() => { try { inp.focus(); inp.select(); } catch (e) {} }, 30);
+  box.appendChild(h); box.appendChild(irow); box.appendChild(row); ov.appendChild(box);
+  document.body.appendChild(ov); renameEl = ov;
+  if (!renameVV && window.visualViewport) { renameVV = window.visualViewport; renameVV.addEventListener('resize', renameVVChange); renameVV.addEventListener('scroll', renameVVChange); }
+  window.addEventListener('focusout', renameFocusOut);
+  renameSyncVV();
+  setTimeout(() => { try { inp.focus({ preventScroll: true }); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { try { inp.focus(); } catch (e2) {} } renameSyncVV(); }, 30);
 }
-function closeRenameModal() { if (renameEl && renameEl.parentNode) renameEl.parentNode.removeChild(renameEl); renameEl = null; title.renaming = false; title.shownAt = performance.now(); }
+function renameFocusOut() { setTimeout(() => { if (!renameEl) lsResetViewport(); }, 80); }
+function closeRenameModal(silent) {
+  if (renameEl && renameEl.parentNode) renameEl.parentNode.removeChild(renameEl);
+  const was = !!renameEl;
+  renameEl = null; title.renaming = false; title.shownAt = performance.now();
+  if (was && !silent) { try { cv.focus({ preventScroll: true }); } catch (e) {} lsResetViewport(); }
+}
 
 // ---- title input routing ----
 const _titleActivateSlots = titleActivate;
@@ -9628,6 +9672,7 @@ function onUp(e) {
   }
 }
 function onKey(e, down) {
+  { const ae = document.activeElement; if ((typeof renameEl !== 'undefined' && renameEl) || (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA'))) return; }
   const code = e.code; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) e.preventDefault();
   keys[code] = down; if (!down || e.repeat) return;
   initAudio();
@@ -9787,7 +9832,7 @@ function gpRescan(why) {
   } catch (e) {}
 }
 try {
-  const gestureRescan = (e) => { gpRescan(e && e.type || 'gesture'); try { if (document.activeElement !== cv) cv.focus({ preventScroll: true }); } catch (er) {} };
+  const gestureRescan = (e) => { gpRescan(e && e.type || 'gesture'); try { if (typeof renameModalOpen === 'function' && renameModalOpen(e)) return; if (document.activeElement !== cv) cv.focus({ preventScroll: true }); } catch (er) {} };
   for (const t of ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'keydown']) window.addEventListener(t, gestureRescan, { passive: true, capture: true });
   window.addEventListener('focus', () => gpRescan('focus'));
   window.addEventListener('pageshow', () => gpRescan('pageshow'));
