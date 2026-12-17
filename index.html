@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="saveslots2-2026-12-17">
+<meta name="lanternsea-build" content="saveslots3-2026-12-17">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "saveslots2-2026-12-17";
+  var BUILD = "saveslots3-2026-12-17";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -8870,12 +8870,12 @@ function slotLayout() {
     const x0 = W / 2 - (cw * 3 + gap * 2) / 2, y0 = Math.max(H * 0.40, 150);
     for (let i = 0; i < SLOT_N; i++) cards.push({ i, x: x0 + i * (cw + gap), y: y0, w: cw, h: ch });
   } else {
-    const cw = Math.min(340, W - 28), gap = 10, top = Math.max(H * 0.36, 170), avail = H - top - safe.b - 56;
-    const ch = Math.min(150, (avail - gap * 2) / 3), x0 = W / 2 - cw / 2;
+    const cw = Math.min(340, W - 28), gap = 10, top = Math.max(H * 0.33, 150), avail = H - top - safe.b - 78;
+    const ch = Math.max(60, Math.min(160, (avail - gap * 2) / 3)), x0 = W / 2 - cw / 2;
     for (let i = 0; i < SLOT_N; i++) cards.push({ i, x: x0, y: top + i * (ch + gap), w: cw, h: ch });
   }
   for (const c of cards) {
-    const filled = slotFilled(c.i), pad = 8, bh = Math.min(36, Math.max(28, c.h * 0.22)), by = c.y + c.h - bh - pad;
+    const filled = slotFilled(c.i), pad = side ? 8 : Math.min(8, c.h * 0.06), bh = side ? Math.min(36, Math.max(28, c.h * 0.22)) : Math.min(36, Math.max(22, c.h * 0.25)), by = c.y + c.h - bh - pad;
     const n = filled ? 3 : 2, bgap = 6, bw = (c.w - pad * 2 - bgap * (n - 1)) / n;
     const ids = filled ? [['play', 'Play'], ['ren', 'Rename'], ['del', 'Delete']] : [['new', 'New Game'], ['ren', 'Rename']];
     ids.forEach((b, k) => btns.push({ id: b[0] + c.i, slot: c.i, act: b[0], label: b[1], x: c.x + pad + k * (bw + bgap), y: by, w: bw, h: bh }));
@@ -8895,11 +8895,37 @@ function drawSlotButton(b, selected) {
   ctx.textAlign = 'center'; ctx.fillStyle = (b.act === 'play' || b.act === 'new') ? '#2a1a08' : '#ffffff';
   ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + fs * 0.36);
 }
+function drawPortraitSlotCard(c, filled) {
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 14;
+  const g = ctx.createLinearGradient(0, c.y, 0, c.y + c.h); g.addColorStop(0, 'rgba(52,40,78,0.92)'); g.addColorStop(1, 'rgba(24,18,44,0.94)');
+  ctx.fillStyle = g; rr(c.x, c.y, c.w, c.h, 14); ctx.fill(); ctx.restore();
+  ctx.strokeStyle = 'rgba(255,226,160,0.45)'; ctx.lineWidth = 1.5; rr(c.x, c.y, c.w, c.h, 14); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const pad = Math.min(8, c.h * 0.06), bh = Math.min(36, Math.max(22, c.h * 0.25));
+  const top = c.y + pad, bot = c.y + c.h - bh - pad - 4, zone = Math.max(20, bot - top);
+  const k = Math.min(1, zone / 78);
+  const sm = filled ? slotSummary(c.i) : null;
+  const rows = [];
+  rows.push({ t: 'SLOT ' + (c.i + 1), fs: Math.max(8, 11 * k), w: 700, col: 'rgba(255,232,176,0.7)' });
+  rows.push({ t: slotsDB ? slotsDB.slots[c.i].name : slotDefaultName(c.i), fs: Math.max(11, 20 * k), w: 800, col: '#fff2c8' });
+  if (sm) {
+    rows.push({ t: sm.area, fs: Math.max(9, 13 * k), w: 600, col: '#e8e0ff' });
+    rows.push({ t: '♥ ' + sm.hearts + '    ✦ ' + sm.glim + '    Relics ' + sm.relics, fs: Math.max(8.5, 12 * k), w: 500, col: 'rgba(255,255,255,0.82)' });
+  } else rows.push({ t: 'Empty Slot', fs: Math.max(9, 14 * k), w: 600, col: 'rgba(255,255,255,0.55)' });
+  rows.forEach((r, j) => {
+    const y = top + zone * (j + 0.5) / rows.length;
+    let fs = r.fs; ctx.font = FONT(r.w, fs);
+    while (ctx.measureText(r.t).width > c.w - 20 && fs > 7) { fs -= 0.5; ctx.font = FONT(r.w, fs); }
+    ctx.fillStyle = r.col; ctx.fillText(r.t, c.x + c.w / 2, y);
+  });
+  ctx.textBaseline = 'alphabetic';
+}
 function drawSlotCards() {
   const L = slotLayout(), gpSel = typeof gpActive === 'function' && gpActive();
   const showSel = (gpSel || title.navKeys) && title.phase === 'menu';
   L.cards.forEach((c) => {
-    const filled = slotFilled(c.i), active = filled && c.i === activeSlot && false;
+    const filled = slotFilled(c.i), active = false;
+    if (W <= H) { drawPortraitSlotCard(c, filled); return; }
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 14;
     const g = ctx.createLinearGradient(0, c.y, 0, c.y + c.h); g.addColorStop(0, 'rgba(52,40,78,0.92)'); g.addColorStop(1, 'rgba(24,18,44,0.94)');
     ctx.fillStyle = g; rr(c.x, c.y, c.w, c.h, 14); ctx.fill(); ctx.restore();
@@ -8955,80 +8981,153 @@ function drawDeleteConfirm() {
   cb.list.forEach((b, i) => drawSlotButton(b, (gpSel || title.navKeys) && title.csel === i));
 }
 
-// ---- rename modal (HTML input, works on iPhone Safari and sandboxed viewers) ----
-// saveslots2: iOS fixes. The window capture-phase gestureRescan used to refocus the canvas on every
-// keydown/touch, which blurred this input so typing did nothing. The card is pinned to the top so the
-// landscape iOS keyboard never covers it, and the viewport is scrolled back to (0,0) when it closes.
-let renameEl = null;
+// ---- rename: built-in on-screen keyboard (saveslots3) ----
+// No <input>/<textarea>: the native iOS keyboard never opens, so iOS cannot resize visualViewport,
+// scroll the page or stretch the canvas. Drawn on the game canvas; touch, mouse and hardware keys all work.
+let renameEl = null; // truthy while the virtual keyboard is open (kept for existing guards)
+let vk = null; // { slot, text, shift, nums, press, fresh }
 function renameModalOpen(e) {
   if (renameEl) return true;
   const t = e && e.target, ae = document.activeElement;
   const isField = (n) => n && (n.tagName === 'INPUT' || n.tagName === 'TEXTAREA' || n.isContentEditable);
   return !!(isField(t) || isField(ae));
 }
-function lsResetViewport() {
-  const fix = () => {
-    try { window.scrollTo(0, 0); } catch (e) {}
-    try { document.documentElement.scrollTop = 0; document.body.scrollTop = 0; } catch (e) {}
-    try { winResize(); } catch (e) {}
-    try { render(); } catch (e) {}
-  };
-  fix(); [50, 180, 350, 600].forEach((d) => setTimeout(fix, d));
-}
-let renameVV = null;
-function renameSyncVV() {
-  if (!renameEl) return;
-  const vv = window.visualViewport;
-  try {
-    if (vv) { renameEl.style.top = Math.round(vv.offsetTop) + 'px'; renameEl.style.height = Math.round(vv.height) + 'px'; renameEl.style.bottom = 'auto'; }
-  } catch (e) {}
-}
-function renameVVChange() { if (renameEl) renameSyncVV(); else lsResetViewport(); }
 function openRenameModal(i) {
-  closeRenameModal(true);
-  title.renaming = true; title.renameSlot = i;
-  const ov = document.createElement('div');
-  ov.id = 'ls-rename';
-  ov.setAttribute('style', 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:rgba(4,4,14,0.7);display:flex;align-items:flex-start;justify-content:center;padding-top:max(8px, env(safe-area-inset-top, 0px));box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;-webkit-user-select:text;user-select:text;');
-  const box = document.createElement('div');
-  box.setAttribute('style', 'background:linear-gradient(#34284e,#18122c);border:2px solid rgba(255,226,160,0.6);border-radius:14px;padding:8px 12px 10px;width:min(420px,92vw);box-shadow:0 10px 30px rgba(0,0,0,0.6);color:#fff2c8;text-align:center;box-sizing:border-box;');
-  const h = document.createElement('div'); h.textContent = 'Rename Slot ' + (i + 1); h.setAttribute('style', 'font-weight:800;font-size:15px;margin-bottom:6px;');
-  const irow = document.createElement('div'); irow.setAttribute('style', 'display:flex;align-items:center;gap:6px;');
-  const inp = document.createElement('input');
-  inp.type = 'text'; inp.maxLength = SLOT_NAME_MAX; inp.value = slotsDB ? slotsDB.slots[i].name : slotDefaultName(i);
-  inp.setAttribute('autocomplete', 'off'); inp.setAttribute('autocorrect', 'off'); inp.setAttribute('autocapitalize', 'words'); inp.setAttribute('spellcheck', 'false'); inp.setAttribute('enterkeyhint', 'done');
-  inp.style.cssText = 'flex:1;min-width:0;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,226,160,0.6);background:#0e0a1e;color:#fff;outline:none;-webkit-user-select:text !important;user-select:text !important;-webkit-touch-callout:default !important;touch-action:manipulation !important;font-size:16px !important;';
-  const clr = document.createElement('button'); clr.type = 'button'; clr.textContent = '\u00d7'; clr.setAttribute('aria-label', 'Clear name');
-  clr.setAttribute('style', 'flex:0 0 38px;height:38px;border-radius:19px;border:1px solid rgba(255,226,160,0.5);background:#0e0a1e;color:#ffe8b0;font-size:22px;line-height:1;touch-action:manipulation;');
-  const row = document.createElement('div'); row.setAttribute('style', 'display:flex;gap:10px;margin-top:8px;');
-  const mk = (txt, primary) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.setAttribute('style', 'flex:1;padding:8px 0;border-radius:22px;border:none;font-weight:800;font-size:16px;touch-action:manipulation;' + (primary ? 'background:linear-gradient(#ffe7a0,#d8962a);color:#2a1a08;' : 'background:linear-gradient(#cfc8ff,#7a6ad8);color:#fff;')); return b; };
-  const ok = mk('Save', true), cancel = mk('Cancel', false);
-  const stop = (e) => e.stopPropagation();
-  ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'keydown', 'keyup', 'keypress'].forEach((t) => ov.addEventListener(t, stop));
-  const done = (keep) => { if (keep) { renameSlot(i, inp.value); try { SFX.chime(); } catch (e) {} } closeRenameModal(); };
-  ok.addEventListener('click', () => done(true));
-  cancel.addEventListener('click', () => done(false));
-  // clear button: keep focus in the input (pointerdown default would blur it)
-  clr.addEventListener('pointerdown', (e) => { e.preventDefault(); });
-  clr.addEventListener('mousedown', (e) => { e.preventDefault(); });
-  clr.addEventListener('click', () => { inp.value = ''; try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); } });
-  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); done(false); } });
-  inp.addEventListener('blur', () => { setTimeout(() => { if (!renameEl) lsResetViewport(); else { try { window.scrollTo(0, 0); } catch (e) {} renameSyncVV(); } }, 60); });
-  irow.appendChild(inp); irow.appendChild(clr);
-  row.appendChild(ok); row.appendChild(cancel);
-  box.appendChild(h); box.appendChild(irow); box.appendChild(row); ov.appendChild(box);
-  document.body.appendChild(ov); renameEl = ov;
-  if (!renameVV && window.visualViewport) { renameVV = window.visualViewport; renameVV.addEventListener('resize', renameVVChange); renameVV.addEventListener('scroll', renameVVChange); }
-  window.addEventListener('focusout', renameFocusOut);
-  renameSyncVV();
-  setTimeout(() => { try { inp.focus({ preventScroll: true }); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { try { inp.focus(); } catch (e2) {} } renameSyncVV(); }, 30);
+  renameEl = { virtual: true }; title.renaming = true; title.renameSlot = i;
+  vk = { slot: i, text: slotsDB ? slotsDB.slots[i].name : slotDefaultName(i), shift: false, nums: false, press: null, fresh: true };
 }
-function renameFocusOut() { setTimeout(() => { if (!renameEl) lsResetViewport(); }, 80); }
-function closeRenameModal(silent) {
-  if (renameEl && renameEl.parentNode) renameEl.parentNode.removeChild(renameEl);
-  const was = !!renameEl;
-  renameEl = null; title.renaming = false; title.shownAt = performance.now();
-  if (was && !silent) { try { cv.focus({ preventScroll: true }); } catch (e) {} lsResetViewport(); }
+function closeRenameModal() { renameEl = null; vk = null; title.renaming = false; title.shownAt = performance.now(); }
+function vkCommit() { if (!vk) return; renameSlot(vk.slot, vk.text); try { SFX.chime(); } catch (e) {} closeRenameModal(); }
+function vkType(ch) {
+  if (!vk) return;
+  if (vk.fresh) { vk.text = ''; vk.fresh = false; }
+  if (vk.text.length >= SLOT_NAME_MAX) return;
+  vk.text += ch;
+  if (vk.shift) vk.shift = false;
+  try { SFX.tick(); } catch (e) {}
+}
+function vkBack() { if (!vk) return; if (vk.fresh) { vk.text = ''; vk.fresh = false; } else vk.text = vk.text.slice(0, -1); try { SFX.tick(); } catch (e) {} }
+function vkKey(id) {
+  if (!vk) return;
+  if (id === 'save') { vkCommit(); return; }
+  if (id === 'cancel') { closeRenameModal(); return; }
+  if (id === 'clear') { vk.text = ''; vk.fresh = false; vk.shift = true; return; }
+  if (id === 'back') { vkBack(); return; }
+  if (id === 'shift') { vk.shift = !vk.shift; return; }
+  if (id === 'nums') { vk.nums = !vk.nums; return; }
+  if (id === 'space') { vkType(' '); return; }
+  if (id.length === 1) vkType(vk.shift && /[a-z]/.test(id) ? id.toUpperCase() : id);
+}
+function vkLayout() {
+  const side = W > H;
+  const pw = Math.min(side ? 620 : 400, W - safe.l - safe.r - 12), px = W / 2 - pw / 2;
+  const top = safe.t + (side ? 6 : 14);
+  const barH = side ? 40 : 76;
+  const rowsN = 5, gap = side ? 5 : 6;
+  const availH = H - safe.b - top - barH - 8 - (side ? 6 : 16);
+  const kh = Math.max(26, Math.min(side ? 50 : 58, (availH - gap * (rowsN - 1)) / rowsN));
+  const keys = [];
+  const kw = (pw - 12 - gap * 9) / 10;
+  const y = top + barH + 8;
+  const rowY = (r) => y + r * (kh + gap);
+  const bw = side ? 84 : 78, bh = 32;
+  const bar = { x: px, y: top, w: pw, h: barH };
+  let field;
+  if (side) {
+    keys.push({ id: 'cancel', label: 'Cancel', x: px + pw - bw * 2 - 12, y: top + 4, w: bw, h: bh, kind: 'alt' });
+    keys.push({ id: 'save', label: 'Save', x: px + pw - bw - 6, y: top + 4, w: bw, h: bh, kind: 'pri' });
+    const fx = px + 150;
+    field = { x: fx, y: top + 4, w: (px + pw - bw * 2 - 18) - fx - 38, h: bh };
+  } else {
+    field = { x: px + 8, y: top + 6, w: pw - 16 - 38, h: 32 };
+    keys.push({ id: 'cancel', label: 'Cancel', x: px + pw / 2 - bw - 5, y: top + 42, w: bw, h: 30, kind: 'alt' });
+    keys.push({ id: 'save', label: 'Save', x: px + pw / 2 + 5, y: top + 42, w: bw, h: 30, kind: 'pri' });
+  }
+  keys.push({ id: 'clear', label: '\u00d7', x: field.x + field.w + 4, y: field.y, w: 34, h: field.h, kind: 'alt' });
+  const rows = vk && vk.nums
+    ? [['1','2','3','4','5','6','7','8','9','0'], ['-',"'",'&','(',')','.',',','?','!','/'], [':',';','@','#','$','%','*','+','='], ['shift','back'], ['nums','space']]
+    : [['1','2','3','4','5','6','7','8','9','0'], ['q','w','e','r','t','y','u','i','o','p'], ['a','s','d','f','g','h','j','k','l'], ['shift','z','x','c','v','b','n','m','back'], ['nums','space']];
+  rows.forEach((row, r) => {
+    const yy = rowY(r);
+    if (r === 0 || r === 1) {
+      row.forEach((c, j) => keys.push({ id: c, label: c, x: px + 6 + j * (kw + gap), y: yy, w: kw, h: kh }));
+    } else if (r === 2) {
+      const n = row.length, x0 = px + pw / 2 - (n * kw + (n - 1) * gap) / 2;
+      row.forEach((c, j) => keys.push({ id: c, label: c, x: x0 + j * (kw + gap), y: yy, w: kw, h: kh }));
+    } else if (r === 3) {
+      const letters = row.filter((c) => c.length === 1), sw = kw * 1.5;
+      const total = sw * 2 + letters.length * kw + gap * (letters.length + 1);
+      let x = px + pw / 2 - total / 2;
+      if (row.includes('shift')) { keys.push({ id: 'shift', label: '\u21e7', x, y: yy, w: sw, h: kh, kind: 'alt' }); x += sw + gap; }
+      letters.forEach((c) => { keys.push({ id: c, label: c, x, y: yy, w: kw, h: kh }); x += kw + gap; });
+      keys.push({ id: 'back', label: '\u232b', x: row.includes('shift') ? x : px + pw - 6 - sw * 1.4, y: yy, w: row.includes('shift') ? sw : sw * 1.4, h: kh, kind: 'alt' });
+    } else {
+      const nw = kw * 1.8, x0 = px + 6;
+      keys.push({ id: 'nums', label: vk && vk.nums ? 'ABC' : '?123', x: x0, y: yy, w: nw, h: kh, kind: 'alt' });
+      keys.push({ id: 'space', label: 'Space', x: x0 + nw + gap, y: yy, w: pw - 12 - nw - gap, h: kh });
+    }
+  });
+  const panel = { x: px, y: top, w: pw, h: rowY(rowsN - 1) + kh + 6 - top };
+  return { keys, bar, field, panel };
+}
+function drawVirtualKeyboard() {
+  if (!vk) return;
+  const L = vkLayout(), side = W > H;
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = 'rgba(4,4,14,0.78)'; ctx.fillRect(0, 0, W, H);
+  const p = L.panel;
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 18;
+  const g = ctx.createLinearGradient(0, p.y, 0, p.y + p.h); g.addColorStop(0, 'rgba(52,40,78,0.98)'); g.addColorStop(1, 'rgba(20,15,40,0.98)');
+  ctx.fillStyle = g; rr(p.x, p.y, p.w, p.h, 14); ctx.fill(); ctx.restore();
+  ctx.strokeStyle = 'rgba(255,226,160,0.6)'; ctx.lineWidth = 2; rr(p.x, p.y, p.w, p.h, 14); ctx.stroke();
+  ctx.textBaseline = 'middle';
+  if (side) { ctx.textAlign = 'left'; ctx.font = FONT(800, 15); ctx.fillStyle = '#fff2c8'; ctx.fillText('Rename Slot ' + (vk.slot + 1), p.x + 12, L.bar.y + L.bar.h / 2 + 1); }
+  const f = L.field;
+  ctx.fillStyle = '#0e0a1e'; rr(f.x, f.y, f.w, f.h, 9); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,226,160,0.6)'; ctx.lineWidth = 1; rr(f.x, f.y, f.w, f.h, 9); ctx.stroke();
+  let fs = 17; ctx.font = FONT(700, fs);
+  while (ctx.measureText(vk.text).width > f.w - 22 && fs > 10) { fs -= 0.5; ctx.font = FONT(700, fs); }
+  ctx.textAlign = 'left';
+  const tw = ctx.measureText(vk.text).width;
+  if (vk.fresh && vk.text) { ctx.fillStyle = 'rgba(255,208,112,0.3)'; ctx.fillRect(f.x + 7, f.y + 5, Math.min(tw + 4, f.w - 12), f.h - 10); }
+  ctx.fillStyle = '#ffffff'; ctx.fillText(vk.text, f.x + 9, f.y + f.h / 2 + 1);
+  if (Math.floor(time * 2) % 2 === 0) { const cx = f.x + 10 + tw; ctx.fillStyle = '#ffd070'; ctx.fillRect(Math.min(cx, f.x + f.w - 4), f.y + 6, 2, f.h - 12); }
+  for (const b of L.keys) {
+    const pressed = vk.press && vk.press.id === b.id;
+    const gg = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+    if (b.kind === 'pri') { gg.addColorStop(0, '#ffe7a0'); gg.addColorStop(1, '#d8962a'); }
+    else if (b.id === 'shift' && vk.shift) { gg.addColorStop(0, '#fff1c0'); gg.addColorStop(1, '#e0a840'); }
+    else if (b.kind === 'alt') { gg.addColorStop(0, '#8f84d8'); gg.addColorStop(1, '#5a4cb0'); }
+    else { gg.addColorStop(0, pressed ? '#6a5aa8' : '#3e3266'); gg.addColorStop(1, pressed ? '#4a3c80' : '#261e44'); }
+    ctx.fillStyle = gg; rr(b.x, b.y, b.w, b.h, Math.min(9, b.h / 3)); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,226,160,0.28)'; ctx.lineWidth = 1; rr(b.x, b.y, b.w, b.h, Math.min(9, b.h / 3)); ctx.stroke();
+    let lab = b.label;
+    if (b.id.length === 1 && /[a-z]/.test(b.id) && vk.shift) lab = lab.toUpperCase();
+    const dark = b.kind === 'pri' || (b.id === 'shift' && vk.shift);
+    const kfs = b.id.length === 1 ? Math.min(20, b.h * 0.5) : Math.min(16, b.h * 0.42);
+    ctx.font = FONT(800, kfs); ctx.textAlign = 'center'; ctx.fillStyle = dark ? '#2a1a08' : '#ffffff';
+    ctx.fillText(lab, b.x + b.w / 2, b.y + b.h / 2 + 1);
+  }
+  ctx.textBaseline = 'alphabetic';
+  ctx.restore();
+}
+function vkHit(sx, sy) { const L = vkLayout(); for (const b of L.keys) if (sx >= b.x && sx <= b.x + b.w && sy >= b.y && sy <= b.y + b.h) return b; return null; }
+function vkDown(e, sx, sy) { if (!vk) return; const b = vkHit(sx, sy); vk.press = b ? { pid: e.pointerId, id: b.id } : null; }
+function vkUp(e) {
+  if (!vk || !vk.press) return;
+  const p = vk.press; vk.press = null;
+  if (p.pid !== e.pointerId) return;
+  const [sx, sy] = evPos(e); const b = vkHit(sx, sy);
+  if (b && b.id === p.id) vkKey(b.id);
+}
+function vkHardwareKey(e) {
+  if (!vk) return false;
+  const k = e.key || '';
+  if (k === 'Enter') vkCommit();
+  else if (k === 'Escape') closeRenameModal();
+  else if (k === 'Backspace') vkBack();
+  else if (k.length === 1 && !e.metaKey && !e.ctrlKey) { if (vk.fresh) { vk.text = ''; vk.fresh = false; } if (vk.text.length < SLOT_NAME_MAX) vk.text += k; }
+  return true;
 }
 
 // ---- title input routing ----
@@ -9605,7 +9704,7 @@ function onDown(e) {
   const [sx, sy] = evPos(e);
   if (padDown(e, sx, sy)) return;
   if (fade.phase) return;
-  if (scene === 'title') { titleDown(e, sx, sy); return; }
+  if (scene === 'title') { if (vk) { vkDown(e, sx, sy); return; } titleDown(e, sx, sy); return; }
   if (scene === 'ending') { if (endingT > 4) startFade(() => { scene = 'title'; mood = 'title'; parts = []; showTitleMenu(); }); return; }
   for (const b of uiButtons()) if (hitButton(b, sx, sy)) { pressButton(b); return; }
   if (overlay === 'items') { remapDown(sx, sy); return; }
@@ -9644,7 +9743,7 @@ function onMove(e) {
 }
 function onUp(e) {
   if (overlay === 'touchui' && tlEdit) { tlUp(e); return; }
-  if (scene === 'title') { if (e.type === 'pointercancel') { title.press = null; return; } titleUp(e); return; }
+  if (scene === 'title') { if (vk) { if (e.type === 'pointercancel') { vk.press = null; return; } vkUp(e); return; } if (e.type === 'pointercancel') { title.press = null; return; } titleUp(e); return; }
   if (joy.active && e.pointerId === joy.id) { joyEnd(); return; }
   if (padIds.a === e.pointerId) { padIds.a = null; return; }
   if (padIds.b === e.pointerId) { padIds.b = null; return; }
@@ -9672,6 +9771,7 @@ function onUp(e) {
   }
 }
 function onKey(e, down) {
+  if (typeof vk !== 'undefined' && vk) { if (down) { try { e.preventDefault(); } catch (er) {} vkHardwareKey(e); } return; }
   { const ae = document.activeElement; if ((typeof renameEl !== 'undefined' && renameEl) || (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA'))) return; }
   const code = e.code; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) e.preventDefault();
   keys[code] = down; if (!down || e.repeat) return;
@@ -9794,7 +9894,7 @@ function update(dt) {
 }
 function render() {
   ctx.imageSmoothingEnabled = true;
-  if (scene === 'title') renderTitle();
+  if (scene === 'title') { renderTitle(); try { drawVirtualKeyboard(); } catch (e) { fatalErr = fatalErr || String(e && e.stack || e); } }
   else if (scene === 'area') { renderArea(); try { drawLandExp2(); drawHushLand(); drawMoonCall(); } catch (e) {} drawScene8(); drawScene9(); drawHUD(); drawLensHUD4(); }
   else if (scene === 'sea') { renderSea(); try { if (lensK > 0.01) drawLensVignette(); } catch (e) {} drawScene8(); drawScene9(); drawHUD(); drawLensHUD4(); }
   else if (scene === 'ending') renderEnding();
@@ -9933,7 +10033,7 @@ mood = 'title';
 const slotsReady = () => initSlots().catch(() => {});
 initStorage().then(slotsReady, () => { store.ready = true; return slotsReady(); }).then(() => { if (running && scene === 'title') showTitleMenu(); }, () => { if (running && scene === 'title') showTitleMenu(); });
 raf = requestAnimationFrame(frame);
-if (opts && opts.debug) window.__ls = { newGame, continueGame, loadArea, enterSea, dock, award, swing, placeBomb, throwDisc, interact, nearestInteract, pressButton, uiButtons, get S() { return S; }, set S(v) { S = v; }, gp, title, store, get scene() { return scene; }, set scene(v) { scene = v; }, get A() { return A; }, get ents() { return ents; }, hero, boat, keys, get dialog() { return dialog; }, set dialog(v) { dialog = v; }, get overlay() { return overlay; }, set overlay(v) { overlay = v; }, get lantern() { return lantern; }, set lantern(v) { lantern = v; }, DBG, tick(n, dt) { for (let i = 0; i < n; i++) { time += dt; update(dt); } render(); }, render, get fade() { return fade; }, get parts() { return parts; } , set endingT(v) { endingT = v; }, titleButtons, titleActivate, slotLayout };
+if (opts && opts.debug) window.__ls = { newGame, continueGame, loadArea, enterSea, dock, award, swing, placeBomb, throwDisc, interact, nearestInteract, pressButton, uiButtons, get S() { return S; }, set S(v) { S = v; }, gp, title, store, get scene() { return scene; }, set scene(v) { scene = v; }, get A() { return A; }, get ents() { return ents; }, hero, boat, keys, get dialog() { return dialog; }, set dialog(v) { dialog = v; }, get overlay() { return overlay; }, set overlay(v) { overlay = v; }, get lantern() { return lantern; }, set lantern(v) { lantern = v; }, DBG, tick(n, dt) { for (let i = 0; i < n; i++) { time += dt; update(dt); } render(); }, render, get fade() { return fade; }, get parts() { return parts; } , set endingT(v) { endingT = v; }, titleButtons, titleActivate, slotLayout, vkLayout, get vk() { return vk; } };
 
 // ===================== D-PAD ITEM SLOTS =====================
 // Four item slots on the controller D-pad (buttons 12..15) and on a small touch ring in the top-right corner.
