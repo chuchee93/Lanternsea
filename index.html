@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="cam1-2026-12-17">
+<meta name="lanternsea-build" content="audio1-2026-12-17">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "cam1-2026-12-17";
+  var BUILD = "audio1-2026-12-17";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -210,8 +210,9 @@ function save() {
 }
 let startedOnce = false; // never write a save from the title screen before a game has begun
 
-// ===================== AUDIO =====================
-let AC = null, master = null, sfxGain = null, musicGain = null, noiseBuf = null;
+// ===================== AUDIO (audio1: layered original soundtrack + procedural SFX) =====================
+let AC = null, master = null, sfxGain = null, musicGain = null, noiseBuf = null, revIn = null, mFade = null, mBus = null;
+const MUSIC_ON_VOL = 0.5;
 function acResume() { try { const p = AC && AC.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 function initAudio() {
   // iOS Safari parks the context in 'interrupted' (calls, Siri, other apps) as well as 'suspended'; resume from any
@@ -219,14 +220,33 @@ function initAudio() {
   if (AC) { if (AC.state !== 'running' && AC.state !== 'closed') acResume(); return; }
   try {
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-    AC = new C(); master = AC.createGain(); master.gain.value = 0.7; master.connect(AC.destination);
+    AC = new C();
+    const comp = AC.createDynamicsCompressor(); comp.threshold.value = -20; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.22;
+    const lim = AC.createDynamicsCompressor(); lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.12;
+    master = AC.createGain(); master.gain.value = 0.85; master.connect(comp); comp.connect(lim); lim.connect(AC.destination);
+    // lightweight stereo feedback delay-reverb send bus
+    revIn = AC.createGain(); const revOut = AC.createGain(); revOut.gain.value = 0.5; revOut.connect(master);
+    [[0.149, -0.6, 0.4], [0.211, 0.6, 0.4], [0.083, -0.15, 0.3], [0.307, 0.25, 0.32]].forEach(([tm, pan, fbv]) => {
+      const d = AC.createDelay(1); d.delayTime.value = tm; const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2600;
+      const fb = AC.createGain(); fb.gain.value = fbv; revIn.connect(d); d.connect(f); f.connect(fb); fb.connect(d);
+      if (AC.createStereoPanner) { const p = AC.createStereoPanner(); p.pan.value = pan; f.connect(p); p.connect(revOut); } else f.connect(revOut);
+    });
     sfxGain = AC.createGain(); sfxGain.gain.value = 0.9; sfxGain.connect(master);
-    musicGain = AC.createGain(); musicGain.gain.value = S.music ? 0.16 : 0; musicGain.connect(master);
-    noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+    const sSend = AC.createGain(); sSend.gain.value = 0.12; sfxGain.connect(sSend); sSend.connect(revIn);
+    musicGain = AC.createGain(); musicGain.gain.value = S.music ? MUSIC_ON_VOL : 0; musicGain.connect(master);
+    const mSend = AC.createGain(); mSend.gain.value = 0.38; musicGain.connect(mSend); mSend.connect(revIn);
+    mFade = AC.createGain(); mFade.gain.value = 1; mFade.connect(musicGain); mBus = mFade;
+    noiseBuf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     nextNote = AC.currentTime + 0.1;
   } catch (e) { AC = null; }
 }
+function nsrc(t, end) { const s = AC.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(t, Math.random() * 1.5); s.stop(end + 0.05); return s; }
+function osc(type, f, t, end, det) { const o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (det) o.detune.setValueAtTime(det, t); o.start(t); o.stop(end + 0.05); return o; }
+function filt(f0, q, type) { const f = AC.createBiquadFilter(); f.type = type || 'lowpass'; f.frequency.value = f0; f.Q.value = q || 0.7; return f; }
+function vDec(t, a, peak, dec) { const g = AC.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + Math.max(0.02, dec)); return g; }
+function vEnv(t, a, peak, hold, rel) { const g = AC.createGain(), p = Math.max(0.0002, peak), h = Math.max(hold, a + 0.005); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(p, t + a); g.gain.setValueAtTime(p, t + h); g.gain.exponentialRampToValueAtTime(0.0001, t + h + rel); return g; }
+function vOut(g, pan) { if (pan && AC.createStereoPanner) { const p = AC.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(mBus); } else g.connect(mBus); }
 function tone(freq, dur, type, vol, slide, delay, dest) {
   if (!AC) return; const t0 = AC.currentTime + (delay || 0);
   const o = AC.createOscillator(), g = AC.createGain();
@@ -236,71 +256,216 @@ function tone(freq, dur, type, vol, slide, delay, dest) {
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g); g.connect(dest || sfxGain); o.start(t0); o.stop(t0 + dur + 0.05);
 }
-function noise(dur, vol, freq, ftype, delay, q, slide) {
+function noise(dur, vol, freq, ftype, delay, q, slide, dest) {
   if (!AC) return; const t0 = AC.currentTime + (delay || 0);
-  const s = AC.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
-  const f = AC.createBiquadFilter(); f.type = ftype || 'lowpass'; f.frequency.setValueAtTime(freq || 1000, t0); f.Q.value = q || 1;
-  if (slide) f.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t0 + dur);
+  const s = nsrc(t0, t0 + dur), f = filt(freq || 1000, q || 1, ftype || 'lowpass'); f.frequency.setValueAtTime(freq || 1000, t0);
+  if (slide) f.frequency.exponentialRampToValueAtTime(Math.max(30, Math.min(18000, (freq || 1000) * slide)), t0 + dur);
   const g = AC.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  s.connect(f); f.connect(g); g.connect(sfxGain); s.start(t0, Math.random()); s.stop(t0 + dur + 0.05);
+  s.connect(f); f.connect(g); g.connect(dest || sfxGain);
 }
+const arnd9 = (a, b) => a + Math.random() * (b - a);
+function bellHit(f, vol, delay, dec) { [[1, 1, 1], [2.41, 0.45, 0.6], [3.95, 0.22, 0.4], [5.2, 0.1, 0.25]].forEach(([m, a, k]) => tone(f * m, (dec || 1.6) * k, 'sine', vol * a, 1, delay)); }
 const SFX = {
-  slash() { noise(0.14, 0.22, 2600, 'bandpass', 0, 0.9, 0.4); },
-  spin() { noise(0.35, 0.25, 900, 'bandpass', 0, 1.2, 4); tone(300, 0.3, 'sine', 0.05, 3); },
-  hit() { tone(260, 0.12, 'square', 0.12, 0.4); noise(0.1, 0.25, 1800); },
-  clink() { tone(1800, 0.15, 'triangle', 0.1, 0.9); tone(2500, 0.1, 'sine', 0.06); },
-  hurt() { tone(330, 0.25, 'sawtooth', 0.12, 0.3); },
-  pickup() { tone(988, 0.08, 'triangle', 0.13); tone(1480, 0.14, 'triangle', 0.13, 1, 0.07); },
-  heart() { tone(784, 0.1, 'sine', 0.15); tone(1175, 0.18, 'sine', 0.15, 1, 0.08); },
-  chest() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i === 4 ? 0.6 : 0.2, 'triangle', 0.15, 1, i * 0.1)); },
-  boom() { noise(1.0, 0.7, 600, 'lowpass', 0, 1, 0.15); tone(90, 0.7, 'sine', 0.5, 0.35); },
-  alert() { tone(988, 0.1, 'square', 0.1); tone(1319, 0.22, 'square', 0.1, 1, 0.09); },
-  door() { tone(140, 0.3, 'sawtooth', 0.08, 0.7); noise(0.3, 0.15, 500); },
-  chime() { tone(1175, 0.5, 'sine', 0.13); tone(1568, 0.6, 'sine', 0.1, 1, 0.08); tone(2349, 0.7, 'sine', 0.06, 1, 0.16); },
-  disc() { tone(420, 0.35, 'sawtooth', 0.035, 2.2); noise(0.35, 0.08, 1500, 'bandpass', 0, 3, 2); },
-  splash() { noise(0.4, 0.2, 1200, 'lowpass', 0, 1, 0.3); },
-  text() { tone(620 + Math.random() * 80, 0.025, 'square', 0.025); },
-  error() { tone(160, 0.18, 'square', 0.08); },
-  tick() { tone(1600, 0.04, 'square', 0.05); },
-  fuse() { noise(0.08, 0.05, 5000, 'highpass'); },
-  shard() { [1319, 1760, 2093].forEach((f, i) => tone(f, 0.25, 'sine', 0.1, 1, i * 0.06)); },
-  sail() { noise(0.6, 0.12, 700, 'lowpass', 0, 1, 1.8); },
-  caught() { tone(220, 0.5, 'sawtooth', 0.12, 0.5); tone(165, 0.6, 'square', 0.08, 0.6, 0.1); },
-  bump() { tone(110, 0.2, 'square', 0.12, 0.6); noise(0.2, 0.2, 400); },
-  win() { [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.35, 'triangle', 0.14, 1, i * 0.16)); },
+  slash() { noise(0.16, 0.2, 3200, 'bandpass', 0, 0.8, 0.35); noise(0.1, 0.05, 6500, 'highpass', 0.02); tone(arnd9(520, 600), 0.08, 'triangle', 0.03, 0.6); },
+  spin() { noise(0.42, 0.24, 700, 'bandpass', 0, 1.4, 5); tone(260, 0.38, 'sine', 0.06, 3.2); noise(0.2, 0.07, 5000, 'highpass', 0.2); },
+  hit() { tone(arnd9(180, 220), 0.14, 'square', 0.09, 0.35); noise(0.09, 0.26, 2200, 'bandpass', 0, 1.2); tone(90, 0.12, 'sine', 0.2, 0.5); },
+  clink() { tone(1850, 0.22, 'triangle', 0.09, 0.97); tone(2780, 0.16, 'sine', 0.05); tone(4100, 0.08, 'sine', 0.03); noise(0.04, 0.08, 5000, 'highpass'); },
+  hurt() { tone(360, 0.22, 'sawtooth', 0.1, 0.45); tone(180, 0.25, 'square', 0.05, 0.5, 0.03); noise(0.12, 0.12, 900); },
+  pickup() { tone(1047, 0.07, 'triangle', 0.11); tone(1568, 0.16, 'triangle', 0.11, 1, 0.06); tone(3136, 0.12, 'sine', 0.03, 1, 0.06); },
+  coin() { tone(1319, 0.06, 'square', 0.035); tone(1976, 0.2, 'triangle', 0.08, 1, 0.05); },
+  heart() { tone(784, 0.1, 'sine', 0.13); tone(1175, 0.16, 'sine', 0.13, 1, 0.08); tone(1568, 0.32, 'sine', 0.08, 1, 0.16); },
+  chest() { [784, 988, 1175, 1568, 1976, 2349].forEach((f, i) => { tone(f, i === 5 ? 0.9 : 0.3, 'triangle', 0.08, 1, i * 0.07); tone(f * 2, 0.25, 'sine', 0.025, 1, i * 0.07); }); noise(0.9, 0.03, 7000, 'highpass', 0.35, 0.7); },
+  boom() { noise(1.1, 0.7, 900, 'lowpass', 0, 1, 0.12); tone(100, 0.8, 'sine', 0.5, 0.35); noise(0.07, 0.25, 3500, 'highpass'); tone(55, 0.9, 'triangle', 0.25, 0.6, 0.03); },
+  cannon() { noise(0.9, 0.55, 1300, 'lowpass', 0, 1, 0.1); tone(150, 0.55, 'sine', 0.5, 0.3); noise(0.05, 0.3, 4200, 'highpass'); tone(70, 0.5, 'triangle', 0.22, 0.5, 0.02); },
+  cannonSplash() { noise(0.7, 0.3, 2000, 'lowpass', 0, 1, 0.2); noise(0.3, 0.12, 900, 'bandpass', 0.05, 2); for (let i = 0; i < 4; i++) tone(arnd9(400, 900), 0.06, 'sine', 0.03, 1.8, 0.12 + i * 0.07); },
+  cannonHit() { noise(0.5, 0.5, 800, 'lowpass', 0, 1, 0.2); tone(90, 0.4, 'square', 0.14, 0.4); noise(0.25, 0.2, 1800, 'bandpass', 0.03, 1); tone(320, 0.15, 'triangle', 0.1, 0.5, 0.02); },
+  alert() { tone(988, 0.1, 'square', 0.08); tone(1319, 0.22, 'square', 0.08, 1, 0.09); tone(1976, 0.2, 'sine', 0.04, 1, 0.09); },
+  door() { noise(0.55, 0.16, 420, 'lowpass', 0, 1.5, 0.6); tone(70, 0.5, 'sawtooth', 0.06, 0.8); tone(90, 0.18, 'sine', 0.25, 0.6, 0.48); noise(0.12, 0.1, 900, 'lowpass', 0.48); },
+  chime() { [1047, 1319, 1568, 2093].forEach((f, i) => bellHit(f, 0.06, i * 0.08, 1.4)); },
+  disc() { noise(0.35, 0.08, 1500, 'bandpass', 0, 3, 2); tone(420, 0.35, 'sawtooth', 0.03, 2.2); tone(1760, 0.4, 'sine', 0.05); tone(2637, 0.35, 'sine', 0.03, 1, 0.05); },
+  ricochet() { tone(2200, 0.18, 'sine', 0.06, 0.7); tone(3300, 0.12, 'triangle', 0.03); noise(0.05, 0.06, 6000, 'highpass'); },
+  splash() { noise(0.45, 0.22, 1600, 'lowpass', 0, 1, 0.25); for (let i = 0; i < 3; i++) tone(arnd9(500, 900), 0.06, 'sine', 0.025, 1.8, 0.08 + i * 0.06); },
+  text() { tone(620 + Math.random() * 80, 0.025, 'square', 0.022); },
+  error() { tone(180, 0.1, 'square', 0.07); tone(140, 0.16, 'square', 0.07, 1, 0.09); },
+  tick() { tone(1800, 0.03, 'triangle', 0.06); noise(0.02, 0.03, 6000, 'highpass'); },
+  ui() { tone(1400, 0.04, 'triangle', 0.06); tone(2100, 0.05, 'sine', 0.03, 1, 0.03); },
+  fuse() { for (let i = 0; i < 4; i++) noise(0.03, 0.04, arnd9(4000, 7000), 'highpass', i * 0.04); },
+  shard() { [1319, 1760, 2093, 2637].forEach((f, i) => { tone(f, 0.5, 'sine', 0.08, 1, i * 0.07); bellHit(f / 2, 0.03, i * 0.07, 1.2); }); noise(1.0, 0.03, 7000, 'highpass', 0.25); },
+  sail() { noise(0.7, 0.13, 500, 'bandpass', 0, 1.3, 3.5); noise(0.5, 0.05, 3000, 'highpass', 0.1); },
+  caught() { tone(220, 0.5, 'sawtooth', 0.1, 0.5); tone(165, 0.6, 'square', 0.07, 0.6, 0.1); },
+  bump() { tone(130, 0.18, 'triangle', 0.14, 0.6); noise(0.18, 0.18, 450); },
+  win() { [523, 659, 784, 1047, 880, 1047, 1319, 1568].forEach((f, i) => { tone(f, 0.32, 'triangle', 0.11, 1, i * 0.14); tone(f / 2, 0.3, 'sine', 0.05, 1, i * 0.14); }); [1047, 1319, 1568, 2093].forEach((f) => tone(f, 1.4, 'triangle', 0.05, 1, 1.15)); tone(65, 1.2, 'sine', 0.3, 0.6, 1.12); noise(1.4, 0.03, 7000, 'highpass', 1.15); },
+  upgrade() { [523, 659, 784, 1047].forEach((f, i) => { tone(f, 0.18, 'triangle', 0.1, 1, i * 0.09); tone(f * 2, 0.14, 'sine', 0.03, 1, i * 0.09); });
+    [1047, 1319, 1568, 2093].forEach((f, i) => { tone(f, 1.2, 'triangle', 0.055, 1, 0.38 + i * 0.012); tone(f * 1.004, 1.2, 'sine', 0.035, 1, 0.4); }); tone(65, 0.9, 'sine', 0.3, 0.6, 0.36); noise(1.1, 0.035, 6500, 'highpass', 0.38, 0.7); },
+  lantern() { noise(0.5, 0.12, 400, 'bandpass', 0, 1.2, 6); tone(880, 0.6, 'sine', 0.05, 1.5); [1568, 2093, 2637].forEach((f, i) => tone(f, 0.6, 'sine', 0.03, 1, 0.15 + i * 0.05)); },
+  hook() { tone(1500, 0.08, 'square', 0.04); noise(0.25, 0.1, 2000, 'bandpass', 0.05, 2, 2.5); tone(2600, 0.12, 'triangle', 0.04, 1, 0.28); },
+  gust() { noise(0.8, 0.18, 300, 'bandpass', 0, 1.5, 6); noise(0.6, 0.05, 4000, 'highpass', 0.15); },
+  lens() { [1568, 2093, 2637, 3136].forEach((f, i) => tone(f * arnd9(0.995, 1.005), 0.7, 'sine', 0.035, 1, i * 0.05)); noise(0.5, 0.025, 8000, 'highpass'); },
+  sight() { tone(220, 0.9, 'sine', 0.08, 1.02); tone(330, 0.9, 'sine', 0.05); tone(660, 0.7, 'triangle', 0.02, 1.5, 0.1); },
+  dock() { tone(160, 0.2, 'triangle', 0.12, 0.7); noise(0.3, 0.1, 600); tone(300, 0.25, 'sawtooth', 0.02, 1.3, 0.12); },
+  bell() { bellHit(784, 0.08, 0, 2.6); },
+  reel() { for (let i = 0; i < 6; i++) tone(arnd9(1700, 2000), 0.025, 'square', 0.03, 1, i * 0.05); },
+  defeat() { noise(0.35, 0.2, 1200, 'bandpass', 0, 1, 0.25); tone(600, 0.3, 'square', 0.04, 0.3); [1568, 2093].forEach((f, i) => tone(f, 0.25, 'sine', 0.03, 1, 0.15 + i * 0.06)); },
+  step(k) { const p = arnd9(0.9, 1.12), v = arnd9(0.8, 1.1);
+    switch (k) {
+      case 'grass': noise(0.09, 0.045 * v, 3400 * p, 'bandpass', 0, 0.6); noise(0.06, 0.03 * v, 1800 * p, 'bandpass', 0.025, 0.8); break;
+      case 'dirt': tone(95 * p, 0.08, 'sine', 0.13 * v, 0.6); noise(0.07, 0.06 * v, 800 * p, 'lowpass'); break;
+      case 'sand': for (let i = 0; i < 3; i++) noise(0.045, 0.032 * v, arnd9(3500, 5500), 'bandpass', i * 0.018, 1.4); tone(80 * p, 0.06, 'sine', 0.06 * v, 0.7); break;
+      case 'ash': noise(0.08, 0.05 * v, 1900 * p, 'bandpass', 0, 1); tone(85 * p, 0.07, 'sine', 0.1 * v, 0.6); break;
+      case 'stone': noise(0.035, 0.075 * v, 3200 * p, 'bandpass', 0, 2.2); tone(1700 * p, 0.03, 'triangle', 0.022 * v); tone(120 * p, 0.05, 'sine', 0.08 * v, 0.6); break;
+      case 'wood': tone(230 * p, 0.09, 'triangle', 0.1 * v, 0.7); tone(470 * p, 0.05, 'sine', 0.035 * v); noise(0.04, 0.04 * v, 1300 * p, 'bandpass', 0, 1.5); break;
+      case 'water': noise(0.2, 0.075 * v, 1600 * p, 'lowpass', 0, 1, 0.3); noise(0.08, 0.035 * v, 900 * p, 'bandpass', 0.04, 2); tone(arnd9(500, 800), 0.06, 'sine', 0.02 * v, 1.6, 0.05); break;
+    } },
 };
-// generative music
-let nextNote = 0, step = 0, mood = 'isle';
+// ---------- instruments ----------
+const INST = {
+  harp(f, t, d, v, pan) { const dec = Math.max(0.7, d * 1.6), g = vDec(t, 0.004, v * 0.2, dec), fl = filt(Math.min(9000, f * 7), 0.8);
+    fl.frequency.setValueAtTime(Math.min(9000, f * 7), t); fl.frequency.exponentialRampToValueAtTime(Math.max(200, f * 1.8), t + 0.5);
+    const o = osc('triangle', f, t, t + dec), o2 = osc('sine', f * 2, t, t + dec * 0.6), g2 = AC.createGain(); g2.gain.value = 0.3; o.connect(fl); o2.connect(g2); g2.connect(fl); fl.connect(g); vOut(g, pan); },
+  pluck(f, t, d, v, pan) { const dec = Math.max(0.25, d * 0.9), g = vDec(t, 0.003, v * 0.13, dec), fl = filt(f * 5, 2); fl.frequency.setValueAtTime(Math.min(9000, f * 6), t); fl.frequency.exponentialRampToValueAtTime(Math.max(150, f * 1.3), t + dec);
+    osc('sawtooth', f, t, t + dec).connect(fl); fl.connect(g); vOut(g, pan); },
+  flute(f, t, d, v, pan) { const end = t + d + 0.22, g = vEnv(t, 0.07, v * 0.17, d, 0.2), o = osc('sine', f, t, end), o2 = osc('triangle', f, t, end), g2 = AC.createGain(); g2.gain.value = 0.2;
+    const lfo = osc('sine', 5.2, t, end), lg = AC.createGain(); lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.007, t + Math.min(0.4, d + 0.05)); lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+    o.connect(g); o2.connect(g2); g2.connect(g); vOut(g, pan);
+    const n = nsrc(t, t + 0.3), bf = filt(Math.min(9000, f * 1.5), 1.2, 'bandpass'), ng = vDec(t, 0.02, v * 0.035, 0.2); n.connect(bf); bf.connect(ng); vOut(ng, pan); },
+  strings(f, t, d, v, pan, atk) { const a = atk || 0.12, end = t + d + 0.5, g = vEnv(t, a, v * 0.075, d, 0.45), fl = filt(Math.min(6000, 900 + f * 2.2), 0.5);
+    osc('sawtooth', f, t, end, -9).connect(fl); osc('sawtooth', f, t, end, 9).connect(fl); fl.connect(g); vOut(g, pan); },
+  accord(f, t, d, v, pan) { const end = t + d + 0.12, g = vEnv(t, 0.025, v * 0.075, d * 0.92, 0.1), fl = filt(2400, 0.9);
+    osc('square', f, t, end).connect(fl); osc('sawtooth', f, t, end, 7).connect(fl); osc('sawtooth', f * 2, t, end, -5).connect(fl); fl.connect(g); vOut(g, pan); },
+  bell(f, t, d, v, pan) { const dec = Math.max(1.4, d * 2.5); [[1, 1, 1], [2.0, 0.35, 0.5], [2.76, 0.18, 0.35], [5.4, 0.07, 0.2]].forEach(([m, a, k]) => { const g = vDec(t, 0.003, v * 0.13 * a, dec * k); osc('sine', f * m, t, t + dec * k + 0.02).connect(g); vOut(g, pan); }); },
+  celesta(f, t, d, v, pan) { const dec = Math.max(1.0, d * 2); [[1, 1, 1], [4, 0.22, 0.25], [3, 0.08, 0.4]].forEach(([m, a, k]) => { const g = vDec(t, 0.002, v * 0.14 * a, dec * k); osc('sine', f * m, t, t + dec * k + 0.02).connect(g); vOut(g, pan); }); },
+  horn(f, t, d, v, pan) { const end = t + d + 0.15, g = vEnv(t, 0.045, v * 0.085, d, 0.13), fl = filt(f * 1.5, 1.1);
+    fl.frequency.setValueAtTime(f * 1.5, t); fl.frequency.exponentialRampToValueAtTime(Math.min(8000, f * 5), t + 0.08); fl.frequency.exponentialRampToValueAtTime(Math.min(6000, f * 3), t + 0.3);
+    osc('sawtooth', f, t, end).connect(fl); osc('sawtooth', f, t, end, -6).connect(fl); fl.connect(g); vOut(g, pan); },
+  organ(f, t, d, v, pan) { const end = t + d + 0.2, g = vEnv(t, 0.03, v * 0.07, d, 0.18), fl = filt(3200, 0.6);
+    [[1, 1, 'sine'], [2, 0.45, 'sine'], [3, 0.2, 'sine'], [0.5, 0.35, 'square']].forEach(([m, a, ty]) => { const gg = AC.createGain(); gg.gain.value = a; osc(ty, f * m, t, end).connect(gg); gg.connect(fl); }); fl.connect(g); vOut(g, pan); },
+  bass(f, t, d, v, pan) { const end = t + d + 0.15, g = vEnv(t, 0.008, v * 0.26, Math.max(0.05, d * 0.9), 0.12), fl = filt(750, 0.8);
+    osc('triangle', f, t, end).connect(fl); osc('sine', f, t, end).connect(fl); fl.connect(g); vOut(g, pan); },
+};
+function dTone(t, f0, f1, dur, v, type) { const o = osc(type || 'sine', f0, t, t + dur); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur * 0.8); const g = vDec(t, 0.003, v, dur); o.connect(g); g.connect(mBus); }
+function dNoise(t, dur, v, f, type, q, f1, atk) { const s = nsrc(t, t + dur), fl = filt(f, q || 0.8, type); if (f1) { fl.frequency.setValueAtTime(f, t); fl.frequency.exponentialRampToValueAtTime(f1, t + dur); } const g = vDec(t, atk || 0.003, v, dur); s.connect(fl); fl.connect(g); g.connect(mBus); }
+function dSwell(t, dur, v, f0, f1, type, q) { const s = nsrc(t, t + dur), fl = filt(f0, q || 0.6, type); fl.frequency.setValueAtTime(f0, t); fl.frequency.linearRampToValueAtTime(f1, t + dur * 0.4); fl.frequency.linearRampToValueAtTime(f0 * 0.9, t + dur);
+  const g = AC.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + dur * 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(fl); fl.connect(g); g.connect(mBus); }
+const DRUM = {
+  K(t) { dTone(t, 120, 44, 0.55, 0.42); dNoise(t, 0.08, 0.07, 300, 'lowpass'); }, // timpani / deep drum
+  D(t) { dTone(t, 150, 72, 0.22, 0.3); dNoise(t, 0.07, 0.07, 1100, 'lowpass'); }, // frame drum / bodhran
+  s(t) { dNoise(t, 0.18, 0.06, 2600, 'bandpass', 0.7, 0, 0.01); }, // brush snare
+  h(t) { dNoise(t, 0.07, 0.035, 7000, 'highpass', 0.7, 0, 0.012); }, // shaker
+  b(t) { [[1, 1], [2.41, 0.45], [3.95, 0.22], [5.2, 0.1]].forEach(([m, a]) => { const g = vDec(t, 0.003, 0.05 * a, 2.6 / Math.sqrt(m)); osc('sine', 784 * m, t, t + 2.7).connect(g); g.connect(mBus); }); }, // ship bell
+  w(t) { dSwell(t, 3.2, 0.05, 420, 1100, 'lowpass'); }, // surf
+  W(t) { dSwell(t, 1.8, 0.06, 500, 1500, 'bandpass', 2.5); }, // gale gust
+  P(t) { dTone(t, 62, 40, 0.7, 0.28); dNoise(t, 0.25, 0.05, 160, 'lowpass'); }, // hull pulse
+  d(t) { dTone(t, 1300, 2600, 0.09, 0.045); }, // water drip
+};
+// ---------- original soundtrack (scale-degree notation: 1-7 mid, qwertyu = octave up, zxcvbnm = octave down, '-' hold, '.' rest) ----------
+const SCALES = { maj: [0, 2, 4, 5, 7, 9, 11], min: [0, 2, 3, 5, 7, 8, 10], dor: [0, 2, 3, 5, 7, 9, 10], harm: [0, 2, 3, 5, 7, 8, 11], phr: [0, 1, 3, 5, 7, 8, 10], lyd: [0, 2, 4, 6, 7, 9, 11] };
+const MDEG = {}; '1234567'.split('').forEach((c, i) => { MDEG[c] = i; MDEG['qwertyu'[i]] = i + 7; MDEG['zxcvbnm'[i]] = i - 7; });
+/*TRACKS*/const TRACKS = {
+  title: { key: 62, mode: 'maj', bpm: 76, n: 8, ch: '16454625', mel: '3-5-q--- w-q-6--- 4-6-q-6- 5------- 6-q-w-e- w---q-6- 4-6-5-4- 2-3-2---', lead: 'flute', lead2: 'celesta', o2: 7, arp: '01234321', arpI: 'harp', bass: 'R---5---', dr: ['b.......', '........', '........', '........'] },
+  ember: { key: 67, mode: 'maj', bpm: 100, n: 8, ch: '14156415', mel: '1-3-5-3- 4-6-q--- 5-3-1-3- 2------- 3-5-6-q- 6-5-4-6- 5-3-2-1- 2-5-7-5-', lead: 'flute', lead2: 'harp', arp: '02120212', arpI: 'harp', bass: 'R...5...', dr: ['D..hD.h.'] },
+  brine: { key: 62, mode: 'dor', bpm: 132, sw: 0.18, n: 8, ch: '17141451', mel: '5-55q-5- 4-24w-4- 5-q-w-e- w-q-6-4- 5-55q-5- 6-44q-6- 5-7-w-7- q-5-1---', lead: 'accord', lead2: 'flute', o2: 7, harm: 'accord', arp: '.1.2.1.2', arpI: 'accord', arpV: 0.6, bass: 'R...5...', dr: ['D.sDD.sh', 'D.sDD.sb'], pad: 0 },
+  coast: { key: 64, mode: 'maj', bpm: 112, n: 8, ch: '14251465', mel: '3-5-6-5- q---6-5- 4-6-5-4- 2-3-5--- e-w-q-5- 6-q-6-4- 3-6-5-3- 2-------', lead: 'harp', lead2: 'flute', arp: '01230123', arpI: 'pluck', arpV: 0.5, bass: 'R..R5.R.', dr: ['h.hDh.hs', 'w.hDh.hs'] },
+  ashen: { key: 64, mode: 'harm', bpm: 92, n: 8, ch: '16154655', mel: '1---3-2- 1---n--- 5---4-3- 2-3-2-7- 4---6-5- 3-4-3-1- 2---5--- 7-2-5-7-', lead: 'strings', lead2: 'horn', harm: 'organ', arp: '0.0.2.1.', arpI: 'pluck', arpSh: -14, bass: 'R.R.R.5.', dr: ['K..sK.s.', 'K..sK.sK'] },
+  fen: { key: 71, mode: 'min', bpm: 70, n: 8, ch: '16374165', mel: '5---3--- 6-5-3--- 7---5--- 4---2--- 6---q--- 5-4-3--- 1---3--- 2-------', lead: 'flute', lead2: 'bell', o2: 7, arp: '0..2..1.', arpI: 'bell', arpSh: 0, arpV: 0.4, bass: 'R-------', dr: ['........', '.......d'] },
+  cairn: { key: 60, mode: 'maj', bpm: 88, n: 8, ch: '15634125', mel: '1--5-q-- 7--5-w-- q--6-3-- 5------- 4--6-q-- e--w-q-- w--q-6-- 5---7---', lead: 'horn', lead2: 'strings', o2: 7, arp: '02130213', arpI: 'harp', bass: 'R---5---', dr: ['K...D.D.', 'K...D.Dh'] },
+  seaDay: { key: 65, mode: 'maj', bpm: 120, n: 8, ch: '15641545', mel: '1--5-q-w e---w-7- q--6-3-6 6---4--- 1--5-q-e w---7-5- 6-q-w-e- w-------', lead: 'horn', lead2: 'flute', o2: 7, arp: '01233210', arpI: 'harp', bass: 'R.RR5.55', dr: ['Kwhs.Khs', 'K.hsKKhs'] },
+  seaNight: { key: 63, mode: 'maj', bpm: 66, n: 8, ch: '13416425', mel: '5---3--- 7---5--- 6---q--- 5---e--- q---6--- q-6-4--- w---6--- 5---2---', lead: 'celesta', o1: 7, lead2: 'flute', o2: 0, harm: 'celesta', arp: '01234321', arpI: 'harp', arpV: 0.45, bass: 'R-------', dr: ['w.......', '....w...'] },
+  storm: { key: 62, mode: 'harm', bpm: 150, n: 8, ch: '16451455', mel: '5-5-q-5- 6-q-e-q- 4-6-q-6- 5-7-w-7- q-w-e-w- q-6-4-6- 5---7--- w-7-5-2-', lead: 'strings', lead2: 'horn', harm: 'horn', arp: '01020102', arpI: 'pluck', bass: 'R.RR5.RR', dr: ['K.sKK.sW', 'KssKK.sK'] },
+  temple: { key: 57, mode: 'phr', bpm: 72, n: 8, ch: '12176271', mel: '1---3--- 2---4--- 5-4-3--- 2---m--- 3---6--- 4---2--- 4-3-2--- 1-------', lead: 'flute', o1: 7, lead2: 'bell', o2: 7, arp: '0...2...', arpI: 'harp', bass: 'R-------', dr: ['K...D...', 'K.......'] },
+  cistern: { key: 66, mode: 'min', bpm: 84, n: 8, ch: '16714167', mel: 'q-5-3-5- 6---3--- 7-2-4-2- 3------- 4-6-q-6- 5-3-1--- 3-1-n-1- 2---m---', lead: 'bell', lead2: 'flute', arp: '0.2.1.3.', arpI: 'bell', arpSh: 0, arpV: 0.35, bass: 'R...R...', dr: ['d...D.d.', 'd.d.D...'] },
+  spire: { key: 62, mode: 'lyd', bpm: 104, n: 8, ch: '12126525', mel: '1-3-5-7- 6-4-2-4- 3-5-7-w- w-6-4-6- q-e-q-6- 7-w-7-5- 6-4-6-w- 7---5---', lead: 'bell', o1: 7, lead2: 'flute', o2: 7, arp: '01234321', arpI: 'harp', bass: 'R.R.R.R.', dr: ['h.hDh.hs', 'h.hDhWhs'] },
+  vault: { key: 55, mode: 'harm', bpm: 96, n: 8, ch: '11654451', mel: '1--1-3-5 5---3--- 6--6-q-6 5------- 4--4-6-q 6---4--- 2--2-5-7 q---1---', lead: 'horn', lead2: 'strings', o2: 7, arp: '0.0.0.2.', arpI: 'pluck', bass: 'R.R.R.5.', dr: ['K.s.K.ss', 'K.s.KKss'] },
+  hush: { key: 62, mode: 'harm', bpm: 120, n: 6, ch: '14516425', mel: '5--3-1 6--5-4 7--5-2 3----- q--6-3 4--6-q w--q-6 7-----', lead: 'celesta', o1: 7, lead2: 'strings', o2: 0, harm: 'bell', arp: '..1.2.', arpI: 'harp', bass: 'R-----', dr: ['P.....', 'P...d.'] },
+  boss: { key: 64, mode: 'harm', bpm: 160, n: 8, ch: '16451465', mel: '1-3-5-q- 6-q-6-3- 4-6-q-w- 7---5-7- e-w-q-5- 6-4-q-6- e-q-6-q- 7---w---', lead: 'horn', lead2: 'strings', o2: 7, harm: 'horn', arp: '01210121', arpI: 'pluck', bass: 'R.RRR.5R', dr: ['K.sKK.s.', 'K.sKKssK'] },
+  chandler: { key: 61, mode: 'harm', bpm: 132, n: 8, ch: '16251465', mel: 'q-5-3-q- e---q-6- 4-6-w-6- 7---5--- q-w-e-w- q---6--- e-q-6-3- 2---7---', lead: 'organ', lead2: 'horn', harm: 'strings', arp: '01230123', arpI: 'pluck', bass: 'R.R5R.R5', dr: ['K.sKK.sb', 'K.sKKssK'] },
+  emberback: { key: 59, mode: 'phr', bpm: 168, n: 8, ch: '12171267', mel: '5-5-6-5- 6-4-2-4- 5-3-1-3- 2-4-2-m- q-5-q-w- w---6--- 6-5-3-1- 2---m---', lead: 'horn', lead2: 'organ', o2: 7, harm: 'horn', arp: '0.0.2.1.', arpI: 'pluck', arpSh: -14, bass: 'RRRRR5RR', dr: ['K.KsK.Ks', 'KKKsK.KW'] },
+  harbor: { key: 65, mode: 'maj', bpm: 128, sw: 0.14, n: 8, ch: '14152515', mel: '5-3-5-q- 6-q-6-4- 3-5-q-e- w-7-5--- 4-6-w-6- 7-5-2-5- q-5-3-1- 2-5-2---', lead: 'harp', lead2: 'accord', arp: '.1.2.1.2', arpI: 'accord', arpV: 0.55, bass: 'R..5R.5.', dr: ['D.sDD.sh'], pad: 0 },
+  fish: { key: 67, mode: 'maj', bpm: 80, n: 8, ch: '14146425', mel: '3---5--- 6---4--- 3-2-1--- q---6--- 6---3--- 4-6-q--- w---6--- 5-------', lead: 'flute', lead2: 'harp', arp: '0.1.2.1.', arpI: 'harp', bass: 'R---5---', dr: ['w...h...', '....h...'] },
+  epilogue: { key: 63, mode: 'maj', bpm: 72, n: 8, ch: '13641541', mel: '5---q--- 7-5-3--- 6---q--- 6---4--- 3-5-q-e- w---7--- q-6-4-6- 5-------', lead: 'flute', lead2: 'strings', o2: 7, harm: 'celesta', arp: '01232123', arpI: 'harp', bass: 'R---5---', dr: ['K.......', '........'] },
+};/*END*/
+for (const k in TRACKS) TRACKS[k].mel = TRACKS[k].mel.replace(/\s/g, '');
+const AREA_TRACK = { ember: 'ember', brinewick: 'brine', coral: 'coast', gullshoal: 'coast', cove: 'coast', ashen: 'ashen', cinderholm: 'ashen', emberlair: 'ashen', morrowfen: 'fen', duskwater: 'fen', highcairn: 'cairn', wickstone: 'cairn',
+  temple1: 'temple', temple2: 'temple', grotto: 'temple', cis1: 'cistern', cis2: 'cistern', cis3: 'cistern', sp1: 'spire', sp2: 'spire', sp3: 'spire', ht3: 'vault', ht4: 'vault', ht5: 'vault' };
+let nextNote = 0, step = 0, mood = 'isle', curTrack = '', switchAt = 0, lastStepPh = -1, wakeN = null;
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
-const MOODS = {
-  title: { dt: 0.26, prog: [[62, 0], [59, 1], [55, 0], [57, 0]], pent: [62, 64, 66, 69, 71, 74, 76, 78], mel: 0.35, lead: 'triangle' },
-  isle: { dt: 0.21, prog: [[62, 0], [59, 1], [55, 0], [57, 0]], pent: [62, 64, 66, 69, 71, 74, 76, 78], mel: 0.5, lead: 'triangle' },
-  sea: { dt: 0.19, prog: [[60, 0], [57, 1], [53, 0], [55, 0]], pent: [60, 62, 64, 67, 69, 72, 74, 76], mel: 0.55, lead: 'square' },
-  temple: { dt: 0.34, prog: [[57, 1], [53, 0], [55, 0], [52, 1]], pent: [57, 60, 62, 64, 67, 69, 72], mel: 0.25, lead: 'sine' },
-  cave: { dt: 0.3, prog: [[52, 1], [48, 0], [50, 0], [47, 1]], pent: [52, 55, 57, 59, 62, 64, 67], mel: 0.3, lead: 'triangle' },
-  boss: { dt: 0.15, prog: [[52, 1], [53, 0], [52, 1], [50, 0]], pent: [52, 55, 57, 58, 59, 62, 64], mel: 0.6, lead: 'sawtooth' },
-};
-function musicTick() {
-  if (!AC || !S.music) return;
-  const M = MOODS[mood] || MOODS.isle;
-  if (nextNote < AC.currentTime - 0.5) nextNote = AC.currentTime + 0.05;
-  while (nextNote < AC.currentTime + 0.25) {
-    const bar = Math.floor(step / 8) % 4, ch = M.prog[bar], root = ch[0], minor = ch[1];
-    const tri = [0, minor ? 3 : 4, 7, 12], arp = [0, 1, 2, 1, 3, 2, 1, 2];
-    const n = root + tri[arp[step % 8]];
-    const t0 = nextNote - AC.currentTime;
-    tone(mtof(n), M.dt * 1.6, 'triangle', 0.05, 1, t0, musicGain);
-    if (step % 8 === 0) tone(mtof(root - 12), M.dt * 7, 'sine', 0.12, 1, t0, musicGain);
-    if (step % 8 === 4) tone(mtof(root - 5), M.dt * 3, 'sine', 0.06, 1, t0, musicGain);
-    const hsh = hash2(step % 64, 7, mood.length);
-    if (step % 2 === 0 && hsh < M.mel) {
-      const m = M.pent[Math.floor(hash2(step % 64, 3, 9) * M.pent.length)] + 12;
-      tone(mtof(m), M.dt * (hsh < 0.15 ? 3.5 : 1.8), M.lead, M.lead === 'sawtooth' || M.lead === 'square' ? 0.025 : 0.06, 1, t0, musicGain);
+function resolveTrack() {
+  try {
+    if (typeof epi8 !== 'undefined' && epi8 && epi8.on) return 'epilogue';
+    if (scene === 'ending') return 'epilogue';
+    if (scene === 'title') return 'title';
+    if (typeof mg9 !== 'undefined' && mg9) return mg9.k === 'fish' ? 'fish' : 'harbor';
+    const fl = S.flags || {}, chOn = !!fl.cg && !fl.cgDone;
+    if (scene === 'sea') {
+      if (chOn && typeof skiff8 !== 'undefined' && skiff8) return 'chandler';
+      if (mood === 'boss') return 'boss';
+      let storm = false;
+      if (typeof STORM !== 'undefined' && STORM && Math.hypot(boat.x - STORM.x, boat.y - STORM.y) < (STORM.rOut || 600) + 260) storm = true;
+      if (!storm && typeof squalls === 'function') for (const s of squalls()) if (Math.hypot(boat.x - s[0], boat.y - s[1]) < s[2] + 120) storm = true;
+      if (storm) return 'storm';
+      if (typeof nightK === 'function' && nightK() > 0.5) return 'seaNight';
+      return 'seaDay';
     }
-    nextNote += M.dt; step++;
-  }
+    const id = A && A.id, def = (A && A.def) || {};
+    if (mood === 'boss') return id === 'emberlair' ? 'emberback' : def.hw8 ? 'chandler' : 'boss';
+    if (chOn && def.hw8) return 'chandler';
+    if (id === 'emberlair' && fl.eb9) return 'emberback';
+    if (AREA_TRACK[id]) return AREA_TRACK[id];
+    if (def.hw8) return 'hush'; if (def.cis) return 'cistern'; if (def.spire) return 'spire'; if (def.ht6) return 'vault';
+    if (def.theme === 'temple' || def.theme === 'cave') return 'temple';
+    if (def.theme === 'ashen') return 'ashen';
+    return 'ember';
+  } catch (e) { return 'ember'; }
 }
-function setMusic(on) { S.music = on; if (musicGain) musicGain.gain.value = on ? 0.16 : 0; save(); }
+function fadeTo(v, dur) { const g = mFade.gain, n = AC.currentTime; g.cancelScheduledValues(n); g.setValueAtTime(Math.max(0.0001, g.value), n); g.exponentialRampToValueAtTime(Math.max(0.0001, v), n + dur); }
+function dm(tr, deg) { const sc = SCALES[tr.mode] || SCALES.maj, o = Math.floor(deg / 7), k = ((deg % 7) + 7) % 7; return tr.key + 12 * o + sc[k]; }
+function holdLen(str, i) { let k = 1; while (str[i + k] === '-') k++; return k; }
+function playStep(tr, s, t, dt) {
+  const n = tr.n, bars = tr.ch.length, pos = s % n, bar = Math.floor(s / n) % bars, cyc = Math.floor(s / (n * bars)) % 2;
+  const tt = t + ((pos % 2 && tr.sw) ? tr.sw * dt : 0), r = (+tr.ch[bar] || 1) - 1, D = (deg, sh) => mtof(dm(tr, deg + (sh || 0)));
+  if (pos === 0 && tr.pad !== 0) [r, r + 2, r + 4].forEach((d, i) => INST.strings(D(d, -7), t, dt * n * 0.96, 0.33, (i - 1) * 0.45, 0.45));
+  const bc = tr.bass[pos]; if (bc && bc !== '-' && bc !== '.') INST.bass(D(bc === '5' ? r + 4 : bc === 'O' ? r + 7 : bc === '3' ? r + 2 : r, -14), tt, holdLen(tr.bass, pos) * dt, 0.9, 0);
+  const ac = tr.arp && tr.arp[pos]; if (ac && ac >= '0' && ac <= '4') INST[tr.arpI || 'harp'](D([r, r + 2, r + 4, r + 7, r + 9][+ac], tr.arpSh == null ? -7 : tr.arpSh), tt, dt * 2, 0.5 * (tr.arpV || 1), pos % 2 ? 0.35 : -0.35);
+  const mi = s % (n * bars), md = MDEG[tr.mel[mi]];
+  if (md !== undefined) { const len = holdLen(tr.mel, mi) * dt, sh = (tr.o1 || 0) + (cyc ? (tr.o2 || 0) : 0);
+    INST[cyc ? (tr.lead2 || tr.lead) : tr.lead](D(md, sh), tt, len, 1, 0.08);
+    if (cyc && len >= dt * 1.9) INST[tr.harm || 'strings'](D(md - 2, tr.o1 || 0), tt, len, 0.5, -0.25); }
+  const dr = tr.dr[bar % tr.dr.length], dc = dr && dr[pos]; if (dc && DRUM[dc]) DRUM[dc](tt);
+}
+function ambTick() {
+  try {
+    if (!wakeN) { const s = AC.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const f = filt(650, 0.8, 'bandpass'), g = AC.createGain(); g.gain.value = 0; s.connect(f); f.connect(g); g.connect(sfxGain); s.start(); wakeN = g; }
+    const sp = scene === 'sea' && typeof boat !== 'undefined' ? Math.min(1, Math.abs(boat.speed || 0) / 160) : 0;
+    wakeN.gain.setTargetAtTime(sp * 0.07, AC.currentTime, 0.25);
+  } catch (e) {}
+}
+function musicTick() {
+  if (!AC || !mFade) return;
+  ambTick();
+  if (!S.music) return;
+  const now = AC.currentTime, want = resolveTrack();
+  if (want !== curTrack) {
+    if (!curTrack) { curTrack = want; step = 0; nextNote = now + 0.06; }
+    else { if (!switchAt) { switchAt = now + 0.6; fadeTo(0.0001, 0.6); } if (now < switchAt) return; curTrack = want; switchAt = 0; step = 0; nextNote = now + 0.05; fadeTo(1, 1.1); }
+  } else if (switchAt) { switchAt = 0; fadeTo(1, 0.4); }
+  const tr = TRACKS[curTrack] || TRACKS.ember;
+  const bpm = tr.bpm + (curTrack === 'chandler' ? Math.max(0, ((S.flags && S.flags.cg) || 1) - 1) * 6 : 0), dt = 30 / bpm;
+  if (nextNote < now - 0.3) nextNote = now + 0.05;
+  let guard = 0;
+  while (nextNote < now + 0.3 && guard++ < 16) { try { playStep(tr, step, nextNote, dt); } catch (e) {} nextNote += dt; step++; }
+}
+function setMusic(on) {
+  S.music = on;
+  if (musicGain && AC) { const n = AC.currentTime, g = musicGain.gain; g.cancelScheduledValues(n); g.setValueAtTime(g.value, n); g.linearRampToValueAtTime(on ? MUSIC_ON_VOL : 0, n + 0.25); }
+  save();
+}
+function surface9() {
+  try { const tx = Math.floor(hero.x / T), ty = Math.floor(hero.y / T), g = groundClass(A, tx, ty), def = A.def;
+    if (g === 'water') return 'water'; if (g === 'plank' || def.hw8) return 'wood';
+    if (g === 'floor' || g === 'wall') return 'stone'; if (g === 'grass') return 'grass'; if (g === 'dirt') return 'dirt'; if (g === 'ashen') return 'ash';
+    const c = tileAt(tx, ty); return c === 'R' || c === 'r' ? 'stone' : 'sand';
+  } catch (e) { return 'dirt'; }
+}
+function footstep9() { if (!AC || scene !== 'area') return; const ph = Math.floor(hero.anim / 0.26); if (ph === lastStepPh) return; lastStepPh = ph; SFX.step(surface9()); }
 
 // ===================== TEXTURES =====================
 const TEX = {}, PAT = {};
@@ -6705,7 +6870,7 @@ function updateArea(dt) {
   const ml = Math.hypot(mx, my);
   hero.moving = ml > 0.01 && !(hero.swing && hero.swing.type === 'spin');
   if (hero.moving) {
-    mx /= ml; my /= ml; hero.fx = mx; hero.fy = my; hero.anim += dt;
+    mx /= ml; my /= ml; hero.fx = mx; hero.fy = my; hero.anim += dt; footstep9();
     const sp = HERO_SPEED * dt * (hero.swing ? 0.5 : 1) * (holdPoint || moveTarget || attackTarget ? 1 : (keys.ArrowLeft || keys.ArrowRight || keys.ArrowUp || keys.ArrowDown || keys.KeyA || keys.KeyD || keys.KeyW || keys.KeyS ? 1 : jmag));
     const blocked = moveBody(hero, mx * sp, my * sp, 6);
     if (blocked) { // doors
@@ -7830,6 +7995,19 @@ function renderEnding() {
   ctx.globalAlpha = 1;
   if (fade.a > 0) { ctx.fillStyle = 'rgba(4,4,12,' + fade.a + ')'; ctx.fillRect(0, 0, W, H); }
 }
+// ===================== AUDIO HOOKS (audio1) =====================
+if (typeof toggleLens === 'function') { const _f = toggleLens; toggleLens = function () { const r = _f.apply(this, arguments); try { SFX.lens(); } catch (e) {} return r; }; }
+if (typeof toggleSight === 'function') { const _f = toggleSight; toggleSight = function () { const r = _f.apply(this, arguments); try { SFX.sight(); } catch (e) {} return r; }; }
+if (typeof dock === 'function') { const _f = dock; dock = function () { try { SFX.dock(); } catch (e) {} return _f.apply(this, arguments); }; }
+if (typeof startBell9 === 'function') { const _f = startBell9; startBell9 = function () { try { SFX.bell(); } catch (e) {} return _f.apply(this, arguments); }; }
+if (typeof startFish9 === 'function') { const _f = startFish9; startFish9 = function () { try { SFX.reel(); } catch (e) {} return _f.apply(this, arguments); }; }
+if (typeof startTrial9 === 'function') { const _f = startTrial9; startTrial9 = function () { try { SFX.bell(); } catch (e) {} return _f.apply(this, arguments); }; }
+if (typeof award === 'function') { const _f = award, MINOR = { key: 1, rupee: 1, rupees: 1, coins: 1, coin: 1, bombs: 1, tonic: 1, pearl: 1 }; award = function (item) { try { if (!MINOR[item]) SFX.upgrade(); } catch (e) {} return _f.apply(this, arguments); }; }
+if (typeof useSlot === 'function') { const _f = useSlot; useSlot = function (dir) { let it = null; try { it = dpadSlots()[dir]; } catch (e) {} const ok = (scene === 'area' || scene === 'sea') && !dialog && !overlay && !fade.phase && !epi8.on; const r = _f.apply(this, arguments); try { if (ok && it === 'lantern' && itemOwned(it)) SFX.lantern(); } catch (e) {} return r; }; }
+try { if (opts && opts.debug) window.__lsAudio = { SFX, TRACKS, resolveTrack, playStep, setMusic, initAudio, musicTick, surface9,
+  get AC() { return AC; }, get cur() { return curTrack; }, get step() { return step; }, get lastStep() { return lastStepPh; }, get mg() { return musicGain ? musicGain.gain.value : -1; },
+  get mood() { return mood; }, set mood(v) { mood = v; }, setScene(v) { scene = v; }, get scene() { return scene; }, loadArea: typeof loadArea === 'function' ? loadArea : null, get storm() { return typeof STORM !== 'undefined' ? STORM : null; },
+  nightK: typeof nightK === 'function' ? nightK : null, get areaId() { return A && A.id; } }; } catch (e) {}
 
 
 // ===================== TOUCH CONTROLS: joystick + A/B =====================
