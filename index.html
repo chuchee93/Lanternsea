@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="exp9-2026-12-16">
+<meta name="lanternsea-build" content="polish1-2026-12-16">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "exp9-2026-12-16";
+  var BUILD = "polish1-2026-12-16";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -212,8 +212,11 @@ let startedOnce = false; // never write a save from the title screen before a ga
 
 // ===================== AUDIO =====================
 let AC = null, master = null, sfxGain = null, musicGain = null, noiseBuf = null;
+function acResume() { try { const p = AC && AC.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 function initAudio() {
-  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  // iOS Safari parks the context in 'interrupted' (calls, Siri, other apps) as well as 'suspended'; resume from any
+  // non-running state on the next gesture, and never leave the returned promise unhandled.
+  if (AC) { if (AC.state !== 'running' && AC.state !== 'closed') acResume(); return; }
   try {
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
     AC = new C(); master = AC.createGain(); master.gain.value = 0.7; master.connect(AC.destination);
@@ -591,7 +594,29 @@ function lighthouseSprite(lit) {
 
 // ===================== CHARACTER DRAWING =====================
 function shadow(g, x, y, rx, ry, a) { g.globalAlpha = a === undefined ? 0.8 : a; g.drawImage(TEX.shadow, x - rx, y - ry, rx * 2, ry * 2); g.globalAlpha = 1; }
-function glow(g, x, y, r, color, a) { g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = a === undefined ? 1 : a; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, color); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.restore(); }
+// glow(): additive soft light. The radial falloff is pre-rendered once per colour (alpha factored out into
+// globalAlpha, which is mathematically identical) and drawn as a sprite, instead of building a new radial
+// gradient every call (dozens per frame).
+const GLOW_SPR = new Map(), GLOW_KEY = new Map();
+function glowSprite(color) {
+  let e = GLOW_KEY.get(color); if (e) return e;
+  const m = /^rgba\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([-+\d.eE]+)\s*\)$/.exec(color);
+  const key = m ? m[1] + ',' + m[2] + ',' + m[3] : color; let a = m ? +m[4] : 1; if (!(a >= 0)) a = 0; else if (a > 1) a = 1;
+  let c = GLOW_SPR.get(key);
+  if (!c) {
+    if (GLOW_SPR.size >= 96) { GLOW_SPR.clear(); GLOW_KEY.clear(); }
+    c = mkCanvas(128, 128); const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    try { gr.addColorStop(0, m ? 'rgb(' + key + ')' : color); } catch (er) { gr.addColorStop(0, '#fff'); }
+    gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); GLOW_SPR.set(key, c);
+  }
+  if (GLOW_KEY.size >= 800) GLOW_KEY.clear();
+  e = { c, a }; GLOW_KEY.set(color, e); return e;
+}
+function glow(g, x, y, r, color, a) {
+  if (!(r > 0) || !isFinite(x) || !isFinite(y)) return;
+  const s = glowSprite(color); let al = (a === undefined ? 1 : a) * s.a; if (!(al > 0)) return; if (al > 1) al = 1;
+  g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = al; g.drawImage(s.c, x - r, y - r, r * 2, r * 2); g.restore();
+}
 function radial(g, x, y, r, c0, c1, c2) { const gr = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.05, x, y, r); gr.addColorStop(0, c0); gr.addColorStop(0.6, c1); gr.addColorStop(1, c2); return gr; }
 function dirName(fx, fy) { return Math.abs(fx) > Math.abs(fy) ? (fx < 0 ? 'l' : 'r') : (fy < 0 ? 'u' : 'd'); }
 
@@ -1178,18 +1203,22 @@ function moveBody(b, dx, dy, r, fly) {
 }
 
 // ---------- particles ----------
-function part(o) { parts.push(Object.assign({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, life: 1, max: 1, size: 2, col: '#fff', type: 'dot', rot: rnd(TAU), vr: 0 }, o)); if (parts.length > 600) parts.splice(0, parts.length - 600); }
+function part(o) { parts.push(Object.assign({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, life: 1, max: 1, size: 2, col: '#fff', type: 'dot', rot: rnd(TAU), vr: 0 }, o)); if (parts.length > 640) parts.splice(0, parts.length - 600); }
 function burst(x, y, n, col, spd, type, extra) { for (let i = 0; i < n; i++) { const a = rnd(TAU), s = rnd(spd * 0.3, spd); const l = rnd(0.4, 0.9); part(Object.assign({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: rnd(20, 90), g: 220, life: l, max: l, size: rnd(1.2, 3), col, type: type || 'dot' }, extra || {})); } }
 function leaves(x, y, n, col) { for (let i = 0; i < n; i++) { const l = rnd(0.6, 1.2); part({ x: x + rnd(-8, 8), y: y + rnd(-6, 6), z: rnd(4, 16), vx: rnd(-60, 60), vy: rnd(-30, 30), vz: rnd(40, 110), g: 260, life: l, max: l, size: rnd(2.5, 4), col: col || (Math.random() < 0.5 ? '#6ab84a' : '#3a7a2a'), type: 'leaf', vr: rnd(-10, 10) }); } }
 function smoke(x, y, n, col) { for (let i = 0; i < n; i++) { const l = rnd(0.6, 1.3); part({ x: x + rnd(-10, 10), y: y + rnd(-6, 6), z: rnd(0, 10), vx: rnd(-30, 30), vy: rnd(-20, 10), vz: rnd(10, 40), life: l, max: l, size: rnd(6, 14), col: col || 'rgba(80,70,70,', type: 'smoke' }); } }
 function updateParts(dt) {
-  for (let i = parts.length - 1; i >= 0; i--) {
-    const p = parts[i]; p.life -= dt; if (p.life <= 0) { parts.splice(i, 1); continue; }
+  // in-place compaction keeps draw order and avoids splice() shifting the array for every dead particle
+  let j = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i]; p.life -= dt; if (!(p.life > 0)) continue;
     p.x += p.vx * dt; p.y += p.vy * dt; p.vz -= p.g * dt; p.z += p.vz * dt; p.rot += p.vr * dt;
     if (p.z < 0) { p.z = 0; p.vz *= -0.35; p.vx *= 0.6; p.vy *= 0.6; }
     if (p.type === 'smoke') { p.vx *= 0.97; p.size += dt * 10; }
     if (p.drag) { p.vx *= 1 - p.drag * dt; p.vy *= 1 - p.drag * dt; }
+    parts[j++] = p;
   }
+  parts.length = j;
 }
 
 // ---------- combat ----------
@@ -1245,7 +1274,7 @@ function damageEnemy(e, dmg, sx, sy) {
 function hurtHero(n, sx, sy) {
   if (hero.inv > 0 || fade.phase) return;
   S.hearts = Math.max(0, S.hearts - n); hero.inv = 1.2; flash = 0.25;
-  const a = Math.atan2(hero.y - sy, hero.x - sx); hero.kx = Math.cos(a) * 220; hero.ky = Math.sin(a) * 220;
+  let a = Math.atan2(hero.y - sy, hero.x - sx); if (!isFinite(a)) a = Math.atan2(-(hero.fy || 1), -(hero.fx || 0)); hero.kx = Math.cos(a) * 220; hero.ky = Math.sin(a) * 220;
   SFX.hurt(); shake = 5; burst(hero.x, hero.y - 12, 10, '#ff8080', 100, 'spark');
   if (S.hearts <= 0) die();
 }
@@ -2111,7 +2140,8 @@ function drawSeaExp2(cx, cy, vw, vh) {
   const tv = tideV(), eReef = clamp((0.42 - tv) / 0.32, 0, 1), eLow = clamp((-tv - 0.1) / 0.4, 0, 1);
   for (const sb of FC.sandbars) if (inView(sb.x, sb.y, sb.w + 60, cx, cy, vw, vh)) drawSandbar(sb, eLow);
   if (inView(FC.wreck.x, FC.wreck.y, 120, cx, cy, vw, vh)) drawFcWreck(eLow);
-  for (const blobs of FC.reefBlobs.concat([FC.ringBlobs])) for (const b of blobs) if (inView(b[0], b[1], 30, cx, cy, vw, vh)) drawReefBlob(b, eReef);
+  for (const blobs of FC.reefBlobs) for (const b of blobs) if (inView(b[0], b[1], 30, cx, cy, vw, vh)) drawReefBlob(b, eReef);
+  for (const b of FC.ringBlobs) if (inView(b[0], b[1], 30, cx, cy, vw, vh)) drawReefBlob(b, eReef);
   const R = FC.race; if (R.x1 > cx && R.x0 < cx + vw && R.y1 > cy && R.y0 < cy + vh) { const dir = tideRising() ? 1 : -1; ctx.strokeStyle = 'rgba(230,250,255,0.35)'; ctx.lineWidth = 2; ctx.lineCap = 'round'; for (let i = 0; i < 16; i++) { const L = R.x1 - R.x0, x = R.x0 + (((i * 137 + dir * time * 85) % L) + L) % L, y = R.y0 + 15 + (i * 53) % (R.y1 - R.y0 - 30); ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x - dir * 18, y - 4, x - dir * 40, y); ctx.stroke(); } }
   for (const b of FC.bottles) if (!S.flags['bottle:' + b.id] && inView(b.x, b.y, 40, cx, cy, vw, vh)) drawBottle(b);
   const brine = SEA.islands.find(i => i.id === 'brinewick'), cairn = SEA.islands.find(i => i.id === 'highcairn');
@@ -2484,7 +2514,7 @@ function drawSeaExp3(cx, cy, vw, vh) {
   for (const c of X3.currents) drawCurrent(c, cx, cy, vw, vh);
   const R = X3.ruin;
   if (inView(R.x, R.y, R.R + 40, cx, cy, vw, vh)) {
-    for (const b of X3.ruinBlobs) drawReefBlob(b, eReef);
+    for (const b of X3.ruinBlobs) if (inView(b[0], b[1], (b[2] || 0) + 30, cx, cy, vw, vh)) drawReefBlob(b, eReef);
     ctx.fillStyle = 'rgba(120,220,210,' + (0.18 + 0.1 * (1 - eLow)) + ')'; ctx.beginPath(); ctx.ellipse(R.x, R.y, 110, 80, 0, 0, TAU); ctx.fill();
     ctx.globalAlpha = 0.25 + 0.75 * eLow;
     ctx.fillStyle = '#7a7468'; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, px = R.x + Math.cos(a) * 70, py = R.y + Math.sin(a) * 45; ctx.fillRect(px - 9, py - 6, 18, 12); }
@@ -3265,13 +3295,26 @@ function drawSpouts() {
     } else if (broken && Math.random() < 0.02) part({ x: x, y: y, z: 10, vz: -10, g: 300, life: 0.4, max: 0.4, size: 1.2, col: 'rgba(190,240,255,0.9)', type: 'dot' });
   }
 }
+let lensVC = null, lensVK = '';
 function drawLensVignette() {
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const hx = (hero.x - cam.x) * zoom, hy = (hero.y - 12 - cam.y) * zoom, scene_sea = scene === 'sea';
   const cx = scene_sea ? W / 2 : hx, cy = scene_sea ? H / 2 : hy, R = Math.min(W, H) * 0.46;
-  const g = ctx.createRadialGradient(cx, cy, R * 0.82, cx, cy, R * 1.25);
-  g.addColorStop(0, 'rgba(20,90,90,0)'); g.addColorStop(0.35, 'rgba(20,120,120,' + (0.18 * lensK).toFixed(3) + ')'); g.addColorStop(1, 'rgba(4,30,36,' + (0.45 * lensK).toFixed(3) + ')');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  if (cx >= 0 && cx <= W && cy >= 0 && cy <= H) {
+    // cached 2W x 2H vignette layer centred on the lens; lensK scales every stop's alpha, so it is applied as globalAlpha
+    const vk = W + 'x' + H;
+    if (!lensVC || lensVK !== vk) {
+      lensVK = vk; lensVC = lensVC || mkCanvas(1, 1); lensVC.width = Math.max(1, Math.ceil(W)); lensVC.height = Math.max(1, Math.ceil(H));
+      const lg = lensVC.getContext('2d'); lg.setTransform(lensVC.width / (2 * W), 0, 0, lensVC.height / (2 * H), 0, 0);
+      const g = lg.createRadialGradient(W, H, R * 0.82, W, H, R * 1.25); g.addColorStop(0, 'rgba(20,90,90,0)'); g.addColorStop(0.35, 'rgba(20,120,120,0.18)'); g.addColorStop(1, 'rgba(4,30,36,0.45)');
+      lg.fillStyle = g; lg.fillRect(0, 0, 2 * W, 2 * H);
+    }
+    ctx.globalAlpha = clamp(lensK, 0, 1); ctx.drawImage(lensVC, cx - W, cy - H, 2 * W, 2 * H); ctx.globalAlpha = 1;
+  } else {
+    const g = ctx.createRadialGradient(cx, cy, R * 0.82, cx, cy, R * 1.25);
+    g.addColorStop(0, 'rgba(20,90,90,0)'); g.addColorStop(0.35, 'rgba(20,120,120,' + (0.18 * lensK).toFixed(3) + ')'); g.addColorStop(1, 'rgba(4,30,36,' + (0.45 * lensK).toFixed(3) + ')');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
   ctx.globalAlpha = lensK;
   ctx.strokeStyle = 'rgba(200,160,80,0.55)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.stroke();
   ctx.strokeStyle = 'rgba(160,255,240,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, R - 4, 0, TAU); ctx.stroke();
@@ -3709,12 +3752,14 @@ function drawSpireGaps(tx0, tx1, ty0, ty1) {
     ctx.globalAlpha = 1;
   }
   // ledge faces: the stone lip under every floor edge, with shadow falling into the gap
+  let lg = null, sg = null;
   for (const r of rects) {
     const tx = r[0] / T, ty = r[1] / T, up = tileAt(tx, ty - 1);
     if (up !== 'O') {
-      const fh = A.def.sky ? 22 : 14, g2 = ctx.createLinearGradient(0, r[1], 0, r[1] + fh); g2.addColorStop(0, A.def.sky ? '#8a8278' : '#3a3644'); g2.addColorStop(1, A.def.sky ? '#4d4740' : '#121018'); ctx.fillStyle = g2; ctx.fillRect(r[0], r[1], T, fh);
+      const fh = A.def.sky ? 22 : 14;
+      if (!lg) { lg = ctx.createLinearGradient(0, 0, 0, fh); lg.addColorStop(0, A.def.sky ? '#8a8278' : '#3a3644'); lg.addColorStop(1, A.def.sky ? '#4d4740' : '#121018'); sg = ctx.createLinearGradient(0, fh, 0, fh + 16); sg.addColorStop(0, 'rgba(0,0,10,0.45)'); sg.addColorStop(1, 'rgba(0,0,10,0)'); }
+      ctx.translate(r[0], r[1]); ctx.fillStyle = lg; ctx.fillRect(0, 0, T, fh); ctx.fillStyle = sg; ctx.fillRect(0, fh, T, 16); ctx.translate(-r[0], -r[1]);
       ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let k = 0; k < 3; k++) ctx.fillRect(r[0] + ((tx * 13 + k * 11) % 28), r[1] + 3, 1, fh - 4);
-      const g3 = ctx.createLinearGradient(0, r[1] + fh, 0, r[1] + fh + 16); g3.addColorStop(0, 'rgba(0,0,10,0.45)'); g3.addColorStop(1, 'rgba(0,0,10,0)'); ctx.fillStyle = g3; ctx.fillRect(r[0], r[1] + fh, T, 16);
     }
   }
   ctx.restore();
@@ -5002,6 +5047,7 @@ function bossRetry8() {
   return true;
 }
 function restartPhase8(n) {
+  if (n !== 2) { skiff8 = null; bolts8 = []; } // leaving the sea phase: drop any stale lantern-skiff
   if (n === 2) startSeaPhase8(true);
   else if (n === 3) loadArea('hw6', tc(8.5), tc(5));
   else if (n === 4) loadArea('hw7', tc(7.5), tc(9));
@@ -5042,6 +5088,8 @@ function expAfterLoad8(id) {
   if (id === 'hw5') {
     if (S.flags.cgDone) return;
     if (S.flags.cg === 2) { setTimeout(() => { try { startSeaPhase8(true); } catch (e) {} }, 300); return; }
+    // re-entering the cabin deck during phase 3/4 must not reset the fight to phase 1: return to the current checkpoint
+    if (S.flags.cg === 3 || S.flags.cg === 4) { const n = S.flags.cg; setTimeout(() => { try { if (scene === 'area' && A && A.id === 'hw5') restartPhase8(n); } catch (e) {} }, 300); return; }
     const first = !S.flags.cg;
     const go = () => { startPhase8(1); spawnChand8(1); };
     if (first) say(['The cabin deck. Behind a door of black wood, a lamp burns in a small window. Sorrel\'s face appears behind the glass.', 'Sorrel: "Wren! You are really here!"', 'A tall figure in grey veils steps down from the cabin roof without a sound. A candle-crown burns under the veil, very small and very cold.', 'The Grey Chandler: "Another little light, come to be kept. The beacons fail. Ships are lost. Only I keep the flame safe from the dark."', 'The Grey Chandler: "And she will burn here, my living wick, forever. Lantern by lantern, I shall put out yours."', 'Sorrel: "He hides in the dark, Wren! He is only solid in lantern light. Keep the lanterns lit with your disc!"'], '', go);
@@ -5714,7 +5762,7 @@ function expObjective9(s) {
 
 // ---------- minigame plumbing ----------
 function mgBusy9() { return !!mg9 && (mg9.k === 'bell' || (mg9.k === 'fish' && mg9.st !== 'idle') || (mg9.k === 'trial' && mg9.st === 'count')); }
-function mgRingHide9() { return !!mg9 && (mg9.k === 'bell' || (mg9.k === 'fish' && mg9.st !== 'idle')); }
+function mgRingHide9() { return !!mg9 && (mg9.k === 'bell' || mg9.k === 'trial' || (mg9.k === 'fish' && mg9.st !== 'idle')); }
 function mgNear9() {
   if (!mg9 || mg9.k !== 'bell' || scene !== 'area') return null;
   return { x4: 'x9', x9: 'mg', label: mg9.end > 0 ? '...' : 'Ring!' };
@@ -6478,14 +6526,17 @@ function drawSpike9(e) {
   const x = e.x, y = e.y, R = seeded(e.seed + 3), cool = A.cool9 || 0;
   shadow(ctx, x, y, 18, 6, 0.75); glow(ctx, x, y - 4, 24, 'rgba(255,110,40,0.8)', 0.25 * (1 - cool * 0.8));
   for (let i = 0; i < 4; i++) { const ox = (i - 1.5) * 7 + (R() - 0.5) * 4, h = 26 + R() * 26, lean = (R() - 0.5) * 10, w0 = 5 + R() * 3;
-    const g = ctx.createLinearGradient(x + ox - w0, 0, x + ox + w0, 0); g.addColorStop(0, '#0a0810'); g.addColorStop(0.45, '#3a2a4a'); g.addColorStop(0.55, '#8a7aa0'); g.addColorStop(1, '#120c18');
+    if (!e.sg9 || e.sg9k !== x) { e.sg9 = e.sg9 && e.sg9k === x ? e.sg9 : []; e.sg9k = x; }
+    let g = e.sg9[i]; if (!g) { g = e.sg9[i] = ctx.createLinearGradient(x + ox - w0, 0, x + ox + w0, 0); g.addColorStop(0, '#0a0810'); g.addColorStop(0.45, '#3a2a4a'); g.addColorStop(0.55, '#8a7aa0'); g.addColorStop(1, '#120c18'); }
     ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x + ox - w0, y); ctx.lineTo(x + ox + lean - 1, y - h); ctx.lineTo(x + ox + lean + 1.5, y - h + 2); ctx.lineTo(x + ox + w0, y); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = 'rgba(200,180,255,0.35)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x + ox, y - 2); ctx.lineTo(x + ox + lean, y - h + 3); ctx.stroke(); }
 }
+let GEY9_STONE = null;
 function drawGey9(e) {
   const x = e.x, y = e.y, ph2 = (() => { const b = ents.find((q) => q.t === 'ember9'); return b && b.ph === 2 && S.flags.eb9 && (b.st === 'roll' || b.st === 'curl'); })();
   shadow(ctx, x, y + 2, 20, 8, 0.65);
-  for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, sx = x + Math.cos(a) * 15, sy = y + Math.sin(a) * 8; const g = ctx.createRadialGradient(sx - 2, sy - 3, 0.5, sx, sy, 6); g.addColorStop(0, '#8a8280'); g.addColorStop(1, '#2a2424'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(sx, sy - 2, 6, 4.5, 0, 0, TAU); ctx.fill(); }
+  if (!GEY9_STONE) { GEY9_STONE = ctx.createRadialGradient(-2, -3, 0.5, 0, 0, 6); GEY9_STONE.addColorStop(0, '#8a8280'); GEY9_STONE.addColorStop(1, '#2a2424'); }
+  for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, sx = x + Math.cos(a) * 15, sy = y + Math.sin(a) * 8; ctx.save(); ctx.translate(sx, sy); ctx.fillStyle = GEY9_STONE; ctx.beginPath(); ctx.ellipse(0, -2, 6, 4.5, 0, 0, TAU); ctx.fill(); ctx.restore(); }
   const wg = ctx.createRadialGradient(x, y - 2, 1, x, y - 2, 11); wg.addColorStop(0, '#bff8ff'); wg.addColorStop(0.6, '#3ab8c8'); wg.addColorStop(1, '#0a3a48'); ctx.fillStyle = wg; ctx.beginPath(); ctx.ellipse(x, y - 2, 10, 5, 0, 0, TAU); ctx.fill();
   for (let i = 0; i < 3; i++) { const t = (time * 1.4 + i / 3 + e.seed) % 1; ctx.strokeStyle = 'rgba(255,255,255,' + (0.6 * (1 - t)).toFixed(2) + ')'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x + Math.sin(i * 2 + e.seed) * 4, y - 2, 1 + t * 3, 0, TAU); ctx.stroke(); }
   if (ph2 && e.erupt <= 0) { ctx.strokeStyle = 'rgba(180,240,255,' + (0.4 + 0.3 * Math.sin(time * 6)) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y - 2, 22 + Math.sin(time * 6) * 2, 11, 0, 0, TAU); ctx.stroke(); }
@@ -7279,17 +7330,31 @@ function renderDark(th) {
   for (const t of A.torches) { if (t[0] < cam.x - 60 || t[0] > cam.x + W / zoom + 60 || t[1] < cam.y - 60 || t[1] > cam.y + H / zoom + 60) continue; const f = Math.sin(time * 11 + t[0]) * 0.5 + 0.5; glow(ctx, t[0], t[1] + 10, 60, 'rgba(255,140,50,0.22)'); glow(ctx, t[0], t[1] - 3, 9 + f * 2, 'rgba(255,200,90,0.9)'); ctx.fillStyle = '#fff2b0'; ctx.beginPath(); ctx.moveTo(t[0] - 2.5, t[1]); ctx.quadraticCurveTo(t[0] - 3, t[1] - 5, t[0] + Math.sin(time * 13 + t[0]) * 1.5, t[1] - 9 - f * 2); ctx.quadraticCurveTo(t[0] + 3, t[1] - 5, t[0] + 2.5, t[1]); ctx.fill(); }
   if (A.def.timed && hero.safe) glow(ctx, hero.x, hero.y - 10, 40, 'rgba(160,140,255,0.3)');
 }
+// The colour grade and vignette are smooth full-screen gradients that only change with the screen size,
+// so they are composited once into a cached layer (source-over is associative, so the result is the same)
+// instead of two full-screen gradient fills every frame.
+let gradeC = null, gradeK = '';
 function screenGrade(dungeon) {
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (!dungeon) { const gr = ctx.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,214,150,0.12)'); gr.addColorStop(0.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(20,40,110,0.14)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); }
-  const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.62); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, dungeon ? 'rgba(0,0,0,0.6)' : 'rgba(0,10,30,0.38)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  const gk = W + 'x' + H + (dungeon ? 'd' : 'o');
+  if (!gradeC || gradeK !== gk) {
+    const cw = Math.max(1, Math.ceil(W)), ch = Math.max(1, Math.ceil(H));
+    if (!gradeC) gradeC = mkCanvas(cw, ch); else { gradeC.width = cw; gradeC.height = ch; }
+    gradeK = gk; const g = gradeC.getContext('2d'); g.setTransform(cw / W, 0, 0, ch / H, 0, 0); g.clearRect(0, 0, W, H);
+    if (!dungeon) { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,214,150,0.12)'); gr.addColorStop(0.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(20,40,110,0.14)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+    const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.62); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, dungeon ? 'rgba(0,0,0,0.6)' : 'rgba(0,10,30,0.38)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  }
+  ctx.drawImage(gradeC, 0, 0, W, H);
   if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + flash * 1.5 + ')'; ctx.fillRect(0, 0, W, H); }
   if (A && A.def.timed && lantern < 30 && !hero.safe) { ctx.fillStyle = 'rgba(160,0,20,' + (0.08 + Math.sin(time * 6) * 0.06) + ')'; ctx.fillRect(0, 0, W, H); }
   ctx.restore();
 }
 function drawParts() {
+  // cull particles outside the camera view (+ margin); title/ending screens draw everything
+  const cull = scene === 'area' || scene === 'sea', pz = scene === 'sea' ? seaZoom() : zoom, cx0 = cam.x, cy0 = cam.y, cx1 = cam.x + W / pz, cy1 = cam.y + H / pz;
   for (const p of parts) {
     const a = clamp(p.life / p.max, 0, 1), x = p.x, y = p.y - p.z;
+    if (cull) { const m = 48 + (p.size || 0) * 4; if (x < cx0 - m || x > cx1 + m || y < cy0 - m || y > cy1 + m) continue; }
     switch (p.type) {
       case 'dot': ctx.fillStyle = p.col; ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, p.size, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; break;
       case 'spark': case 'fire': ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(x, y, p.size * (p.type === 'fire' ? 1.5 * a + 0.5 : 1), 0, TAU); ctx.fill(); ctx.restore(); break;
@@ -7427,7 +7492,7 @@ function renderSea() {
 // ===================== HUD & UI =====================
 const FONT = (w, s) => w + ' ' + s + 'px system-ui,-apple-system,Segoe UI,sans-serif';
 function rr(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else { ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); } }
-function panel(x, y, w, h, r) { ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 4; const gr = ctx.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, 'rgba(34,30,58,0.94)'); gr.addColorStop(1, 'rgba(16,14,30,0.94)'); ctx.fillStyle = gr; rr(x, y, w, h, r); ctx.fill(); ctx.restore(); ctx.strokeStyle = 'rgba(232,200,120,0.75)'; ctx.lineWidth = 1.5; rr(x + 0.5, y + 0.5, w - 1, h - 1, r); ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,0.08)'; rr(x + 3.5, y + 3.5, w - 7, h - 7, Math.max(2, r - 3)); ctx.stroke(); }
+function panel(x, y, w, h, r) { ctx.save(); drawShRect('panel', x, y, w, h, r, 14, 4, 'rgba(0,0,0,0.45)', 0.94); const gr = ctx.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, 'rgba(34,30,58,0.94)'); gr.addColorStop(1, 'rgba(16,14,30,0.94)'); ctx.fillStyle = gr; rr(x, y, w, h, r); ctx.fill(); ctx.restore(); ctx.strokeStyle = 'rgba(232,200,120,0.75)'; ctx.lineWidth = 1.5; rr(x + 0.5, y + 0.5, w - 1, h - 1, r); ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,0.08)'; rr(x + 3.5, y + 3.5, w - 7, h - 7, Math.max(2, r - 3)); ctx.stroke(); }
 function pillY(R) { let y = H - R - 26; if (touchUI && touchControlsOn() && W <= H) { const c = ctrlLayout(); y = Math.min(y, c.joy.y - c.joy.r - 10 - R * 0.7); } return y - (touchUI ? safe.b : 0); }
 function uiButtons() {
   const b = [], R = clamp(Math.min(W, H) * 0.085, 27, 40);
@@ -7469,14 +7534,13 @@ function drawButtons() {
     if (b.pill) {
       const x = b.x - b.w / 2, y = b.y - b.r, h = b.r * 2; const p = 1 + Math.sin(time * 4) * 0.03;
       ctx.save(); ctx.translate(b.x, b.y); ctx.scale(p, p); ctx.translate(-b.x, -b.y);
-      ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 10; const gr = ctx.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#ffe7a0'); gr.addColorStop(1, '#d8962a'); ctx.fillStyle = gr; rr(x, y, b.w, h, b.r); ctx.fill(); ctx.shadowBlur = 0;
+      drawShRect('pill', x, y, b.w, h, b.r, 10, 0, 'rgba(0,0,0,0.4)', 1); const gr = ctx.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#ffe7a0'); gr.addColorStop(1, '#d8962a'); ctx.fillStyle = gr; rr(x, y, b.w, h, b.r); ctx.fill();
       ctx.strokeStyle = 'rgba(90,50,10,0.8)'; ctx.lineWidth = 2; rr(x, y, b.w, h, b.r); ctx.stroke();
       ctx.fillStyle = '#3a2208'; ctx.font = FONT(700, 16); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.label, b.x, b.y + 1); ctx.restore(); continue;
     }
     ctx.save();
-    const gr = ctx.createRadialGradient(b.x - b.r * 0.3, b.y - b.r * 0.4, b.r * 0.1, b.x, b.y, b.r);
-    gr.addColorStop(0, b.active ? 'rgba(120,255,230,0.55)' : 'rgba(80,74,120,0.75)'); gr.addColorStop(1, b.active ? 'rgba(20,90,90,0.75)' : 'rgba(18,16,34,0.78)');
-    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 8; ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill(); ctx.shadowBlur = 0;
+    drawShDisc('btn' + (b.active ? 1 : 0), b.x, b.y, b.r, 8, 0, 'rgba(0,0,0,0.4)', (g, x, y, r) => { const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.4, r * 0.1, x, y, r); gr.addColorStop(0, b.active ? 'rgba(120,255,230,0.55)' : 'rgba(80,74,120,0.75)'); gr.addColorStop(1, b.active ? 'rgba(20,90,90,0.75)' : 'rgba(18,16,34,0.78)'); return gr; });
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU);
     ctx.strokeStyle = b.active ? 'rgba(160,255,240,0.95)' : 'rgba(232,200,120,0.8)'; ctx.lineWidth = 2; ctx.stroke();
     const r = b.r * 0.5;
     if (b.icon === 'sword') drawSwordIcon(ctx, b.x, b.y, r);
@@ -7488,18 +7552,26 @@ function drawButtons() {
     ctx.restore();
   }
 }
+let heartsC = null, heartsK = '';
 function drawHUD() {
   if (epi8.on) { if (dialog) drawDialog(); return; }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.textBaseline = 'alphabetic';
   if (scene === 'area' || scene === 'sea') {
     const hs = clamp(Math.min(W, H) * 0.05, 16, 22);
-    for (let i = 0; i < S.maxHearts / 2; i++) {
-      const x = 14 + hs * 0.6 + i * (hs * 1.15), y = 12, v = clamp(S.hearts - i * 2, 0, 2);
-      ctx.fillStyle = 'rgba(0,0,0,0.5)'; drawHeartShape(ctx, x + 1, y + 1.5, hs, true);
-      ctx.fillStyle = '#3a1a24'; drawHeartShape(ctx, x, y, hs, true);
-      if (v > 0) { ctx.save(); if (v === 1) { ctx.beginPath(); ctx.rect(x - hs, y - hs, hs, hs * 3); ctx.clip(); } const gr = ctx.createLinearGradient(x - hs / 2, y, x + hs / 2, y + hs); gr.addColorStop(0, '#ff9aa8'); gr.addColorStop(0.5, '#ee3550'); gr.addColorStop(1, '#9a1028'); ctx.fillStyle = gr; drawHeartShape(ctx, x, y, hs, true); ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(x - hs * 0.25, y + hs * 0.25, hs * 0.12, hs * 0.08, -0.6, 0, TAU); ctx.fill(); ctx.restore(); }
-      ctx.strokeStyle = 'rgba(255,240,220,0.8)'; ctx.lineWidth = 1.2; drawHeartShape(ctx, x, y, hs, false); ctx.stroke();
+    const nH = Math.max(0, Math.ceil((S.maxHearts || 0) / 2)), hk = (S.hearts | 0) + '/' + nH + '/' + hs + '/' + DPR;
+    if (!heartsC || heartsK !== hk) {
+      heartsK = hk; heartsC = heartsC || mkCanvas(1, 1);
+      heartsC.width = Math.max(1, Math.ceil((14 + hs * 1.2 + Math.max(0, nH - 1) * hs * 1.15 + 6) * DPR)); heartsC.height = Math.ceil((12 + hs + 6) * DPR);
+      const g = heartsC.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+      for (let i = 0; i < S.maxHearts / 2; i++) {
+        const x = 14 + hs * 0.6 + i * (hs * 1.15), y = 12, v = clamp(S.hearts - i * 2, 0, 2);
+        g.fillStyle = 'rgba(0,0,0,0.5)'; drawHeartShape(g, x + 1, y + 1.5, hs, true);
+        g.fillStyle = '#3a1a24'; drawHeartShape(g, x, y, hs, true);
+        if (v > 0) { g.save(); if (v === 1) { g.beginPath(); g.rect(x - hs, y - hs, hs, hs * 3); g.clip(); } const gr = g.createLinearGradient(x - hs / 2, y, x + hs / 2, y + hs); gr.addColorStop(0, '#ff9aa8'); gr.addColorStop(0.5, '#ee3550'); gr.addColorStop(1, '#9a1028'); g.fillStyle = gr; drawHeartShape(g, x, y, hs, true); g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.ellipse(x - hs * 0.25, y + hs * 0.25, hs * 0.12, hs * 0.08, -0.6, 0, TAU); g.fill(); g.restore(); }
+        g.strokeStyle = 'rgba(255,240,220,0.8)'; g.lineWidth = 1.2; drawHeartShape(g, x, y, hs, false); g.stroke();
+      }
     }
+    ctx.drawImage(heartsC, 0, 0, heartsC.width / DPR, heartsC.height / DPR);
     let yy = 12 + hs + 16; ctx.font = FONT(700, 15); ctx.textAlign = 'left';
     const txt = (s, x, y) => { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillText(s, x + 1, y + 1); ctx.fillStyle = '#fff'; ctx.fillText(s, x, y); };
     ctx.save(); ctx.translate(20, yy - 5); ctx.scale(1.1, 1.1); const gg = ctx.createLinearGradient(-4, -6, 4, 6); gg.addColorStop(0, '#fff2a0'); gg.addColorStop(0.5, '#f0b030'); gg.addColorStop(1, '#8a5a10'); ctx.fillStyle = gg; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(4.5, -2); ctx.lineTo(3, 5); ctx.lineTo(-3, 5); ctx.lineTo(-4.5, -2); ctx.closePath(); ctx.fill(); ctx.restore();
@@ -7509,7 +7581,9 @@ function drawHUD() {
   }
   if (banner && scene !== 'title') { const a = Math.min(1, banner.t, (3 - banner.t) * 3); ctx.globalAlpha = clamp(a, 0, 1); ctx.font = FONT(700, 20); ctx.textAlign = 'center'; const w = ctx.measureText(banner.text).width + 40, y = H * 0.24; panel(W / 2 - w / 2, y - 24, w, 38, 19); ctx.fillStyle = '#ffe8b0'; ctx.fillText(banner.text, W / 2, y + 2); ctx.globalAlpha = 1; }
   let ty = scene === 'area' && A && A.def.timed ? (W < 600 ? 126 : 78) : 70;
-  for (const t of toasts) { const a = clamp(t.t * 2, 0, 1); ctx.globalAlpha = a; ctx.font = FONT(600, 14); ctx.textAlign = 'center'; const lines = wrap(t.text, Math.min(W - 60, 420)); const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 28, h = lines.length * 18 + 12; ctx.fillStyle = 'rgba(10,8,20,0.78)'; rr(W / 2 - w / 2, ty, w, h, 10); ctx.fill(); ctx.fillStyle = t.col; lines.forEach((l, i) => ctx.fillText(l, W / 2, ty + 20 + i * 18)); ty += h + 6; ctx.globalAlpha = 1; }
+  // toasts ('Saved', pickups...) stack below the area-title banner while it is showing, so the two never overlap
+  if (banner && scene !== 'title' && banner.t > 0) ty = Math.max(ty, Math.round(H * 0.24) + 14 + 8);
+  for (const t of toasts) { const a = clamp(t.t * 2, 0, 1); ctx.globalAlpha = a; ctx.font = FONT(600, 14); ctx.textAlign = 'center'; const lines = wrap(String(t.text == null ? '' : t.text), Math.min(W - 60, 420)); if (!lines.length) continue; const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 28, h = lines.length * 18 + 12; ctx.fillStyle = 'rgba(10,8,20,0.78)'; rr(W / 2 - w / 2, ty, w, h, 10); ctx.fill(); ctx.fillStyle = t.col; lines.forEach((l, i) => ctx.fillText(l, W / 2, ty + 20 + i * 18)); ty += h + 6; ctx.globalAlpha = 1; }
   if (aiming && scene === 'area') { ctx.font = FONT(700, 15); ctx.textAlign = 'center'; const s = 'Draw the Gale Disc\'s flight path'; const w = ctx.measureText(s).width + 28; ctx.fillStyle = 'rgba(10,60,60,0.85)'; rr(W / 2 - w / 2, H * 0.62, w, 30, 15); ctx.fill(); ctx.fillStyle = '#bffff0'; ctx.fillText(s, W / 2, H * 0.62 + 20); }
   if (scene === 'sea' && !boat.route.length && !routeDraw && !dialog && boat.speed < 5) { ctx.font = FONT(600, 14); ctx.textAlign = 'center'; const s = 'Draw a route on the water with your finger'; const w = ctx.measureText(s).width + 28; ctx.globalAlpha = 0.6 + Math.sin(time * 3) * 0.3; ctx.fillStyle = 'rgba(0,30,60,0.75)'; rr(W / 2 - w / 2, H * 0.7, w, 28, 14); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(s, W / 2, H * 0.7 + 19); ctx.globalAlpha = 1; }
   drawButtons();
@@ -7786,14 +7860,50 @@ function drawHandIcon(x, y, s) {
   ctx.strokeStyle = 'rgba(120,80,30,0.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(2.4, -2); ctx.lineTo(2.4, 2); ctx.moveTo(6.4, -1.5); ctx.lineTo(6.2, 2); ctx.stroke();
   ctx.restore();
 }
+// ---------- cached drop shadows for HUD / touch controls ----------
+// A shadowed gradient disc is pre-rendered once (shadow and body as two sprites, so compositing under
+// globalAlpha matches a single shadowed fill) at the device-pixel position phase it is drawn at.
+const SHD = new Map();
+function rrPath(g, x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else { g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); } }
+function drawShDisc(id, x, y, r, blur, offY, shCol, grad) {
+  const m = ctx.getTransform(), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f, R = r * m.a;
+  if (!(R > 0) || !isFinite(X) || !isFinite(Y)) return;
+  const ix = Math.floor(X), iy = Math.floor(Y), fx = Math.round((X - ix) * 4) / 4, fy = Math.round((Y - iy) * 4) / 4;
+  const key = id + '|' + R.toFixed(2) + '|' + fx + '|' + fy;
+  let s = SHD.get(key);
+  if (!s) {
+    const off = Math.ceil(R + blur * 2 + Math.abs(offY) + 3), size = off * 2 + 2, cx = off + fx, cy = off + fy, far = size * 4;
+    const sh = mkCanvas(size, size), fl = mkCanvas(size, size);
+    let g = sh.getContext('2d'); g.shadowColor = shCol; g.shadowBlur = blur; g.shadowOffsetX = far; g.shadowOffsetY = offY; g.fillStyle = grad(g, cx - far, cy, R); g.beginPath(); g.arc(cx - far, cy, R, 0, TAU); g.fill();
+    g = fl.getContext('2d'); g.fillStyle = grad(g, cx, cy, R); g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.fill();
+    if (SHD.size > 160) SHD.clear();
+    s = { sh, fl, off }; SHD.set(key, s);
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(s.sh, ix - s.off, iy - s.off); ctx.drawImage(s.fl, ix - s.off, iy - s.off); ctx.restore();
+}
+// shadow only, for a rounded rect whose body is still filled directly (fillA = the body's alpha)
+function drawShRect(id, x, y, w, h, r, blur, offY, shCol, fillA) {
+  if (!(w > 0) || !(h > 0)) return;
+  const key = id + '|' + w.toFixed(1) + 'x' + h.toFixed(1) + '|' + r + '|' + DPR;
+  let s = SHD.get(key);
+  if (!s) {
+    const pad = Math.ceil(blur * 2 + Math.abs(offY) + 3), cw = Math.ceil(w * DPR) + pad * 2 + 2, ch = Math.ceil(h * DPR) + pad * 2 + 2, far = cw * 4, c = mkCanvas(cw, ch), g = c.getContext('2d');
+    g.shadowColor = shCol; g.shadowBlur = blur; g.shadowOffsetX = far; g.shadowOffsetY = offY; g.fillStyle = 'rgba(0,0,0,' + fillA + ')';
+    g.setTransform(DPR, 0, 0, DPR, pad - far, pad); rrPath(g, 0, 0, w, h, r); g.fill();
+    if (SHD.size > 160) SHD.clear();
+    s = { c, pad }; SHD.set(key, s);
+  }
+  ctx.drawImage(s.c, x - s.pad / DPR, y - s.pad / DPR, s.c.width / DPR, s.c.height / DPR);
+}
 function drawPadButton(p, label, kind, pressed) {
   ctx.save();
   ctx.globalAlpha = pressed ? 0.95 : 0.72;
-  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
-  const g = ctx.createRadialGradient(p.x - p.r * 0.35, p.y - p.r * 0.4, p.r * 0.1, p.x, p.y, p.r);
-  if (kind === 'b') { g.addColorStop(0, pressed ? 'rgba(255,150,120,0.95)' : 'rgba(190,80,70,0.85)'); g.addColorStop(1, 'rgba(80,22,28,0.9)'); }
-  else { g.addColorStop(0, pressed ? 'rgba(150,240,200,0.95)' : 'rgba(70,160,130,0.85)'); g.addColorStop(1, 'rgba(16,60,56,0.9)'); }
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  drawShDisc('pad' + kind + (pressed ? 1 : 0), p.x, p.y, p.r, 10, 3, 'rgba(0,0,0,0.45)', (g, x, y, r) => {
+    const gr = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+    if (kind === 'b') { gr.addColorStop(0, pressed ? 'rgba(255,150,120,0.95)' : 'rgba(190,80,70,0.85)'); gr.addColorStop(1, 'rgba(80,22,28,0.9)'); }
+    else { gr.addColorStop(0, pressed ? 'rgba(150,240,200,0.95)' : 'rgba(70,160,130,0.85)'); gr.addColorStop(1, 'rgba(16,60,56,0.9)'); }
+    return gr; });
+  ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU);
   ctx.strokeStyle = 'rgba(240,210,140,0.9)'; ctx.lineWidth = 2.5; ctx.stroke();
   ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(p.x, p.y, p.r - 5, 0, TAU); ctx.stroke();
   if (kind === 'b') drawSwordIcon(ctx, p.x, p.y - 5, p.r * 0.42); else drawHandIcon(p.x, p.y - 4, p.r * 0.95);
@@ -7808,20 +7918,16 @@ function drawTouchControls() {
   const j = c.joy, bx = joy.active ? joy.bx : j.x, by = joy.active ? joy.by : j.y;
   ctx.save();
   ctx.globalAlpha = joy.active ? 0.8 : 0.55;
-  ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 12;
-  const g = ctx.createRadialGradient(bx - j.r * 0.3, by - j.r * 0.3, j.r * 0.1, bx, by, j.r);
-  g.addColorStop(0, 'rgba(90,84,130,0.75)'); g.addColorStop(0.75, 'rgba(30,26,52,0.7)'); g.addColorStop(1, 'rgba(16,14,30,0.8)');
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, j.r, 0, TAU); ctx.fill(); ctx.shadowBlur = 0;
+  drawShDisc('joy', bx, by, j.r, 12, 0, 'rgba(0,0,0,0.4)', (g, x, y, r) => { const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r); gr.addColorStop(0, 'rgba(90,84,130,0.75)'); gr.addColorStop(0.75, 'rgba(30,26,52,0.7)'); gr.addColorStop(1, 'rgba(16,14,30,0.8)'); return gr; });
+  ctx.beginPath(); ctx.arc(bx, by, j.r, 0, TAU);
   ctx.strokeStyle = 'rgba(232,200,120,0.85)'; ctx.lineWidth = 2.5; ctx.stroke();
   ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(bx, by, j.r * 0.62, 0, TAU); ctx.stroke();
   ctx.fillStyle = 'rgba(255,236,190,0.55)';
   for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ctx.save(); ctx.translate(bx + Math.cos(a) * j.r * 0.82, by + Math.sin(a) * j.r * 0.82); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(-3, -4); ctx.lineTo(-3, 4); ctx.closePath(); ctx.fill(); ctx.restore(); }
   const kx = bx + joy.kx, ky = by + joy.ky, kr = j.r * 0.46;
-  const kg = ctx.createRadialGradient(kx - kr * 0.35, ky - kr * 0.4, kr * 0.1, kx, ky, kr);
-  kg.addColorStop(0, '#fff1c4'); kg.addColorStop(0.5, '#e8b85a'); kg.addColorStop(1, '#8a5a1c');
   ctx.globalAlpha = joy.active ? 0.95 : 0.75;
-  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
-  ctx.fillStyle = kg; ctx.beginPath(); ctx.arc(kx, ky, kr, 0, TAU); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  drawShDisc('knob', kx, ky, kr, 8, 3, 'rgba(0,0,0,0.5)', (g, x, y, r) => { const gr = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r); gr.addColorStop(0, '#fff1c4'); gr.addColorStop(0.5, '#e8b85a'); gr.addColorStop(1, '#8a5a1c'); return gr; });
+  ctx.beginPath(); ctx.arc(kx, ky, kr, 0, TAU);
   ctx.strokeStyle = 'rgba(70,40,10,0.8)'; ctx.lineWidth = 2; ctx.stroke();
   ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(kx - kr * 0.3, ky - kr * 0.35, kr * 0.35, kr * 0.2, -0.5, 0, TAU); ctx.fill();
   ctx.restore();
@@ -8016,6 +8122,8 @@ function continueGame() {
         if (AREAS[S.area].timed && typeof keepLantern === 'number') { lantern = keepLantern; S.lantern = keepLantern; }
         if (boxBlocked(hero.x, hero.y, 6)) { const sp = A.def.spawn; hero.x = tc(sp[0]); hero.y = tc(sp[1]); snapCam(); }
       } else loadArea('ember', tc(11), tc(15));
+      // a save made mid Grey Chandler fight resumes at that phase's checkpoint (phase 2 is fought at sea)
+      if (cgOn8()) { const n = S.flags.cg, want = { 1: 'hw5', 3: 'hw6', 4: 'hw7' }[n]; if (n === 2 ? !(scene === 'sea' && skiff8) : (want && !(scene === 'area' && A && A.id === want))) restartPhase8(n); }
     } catch (e) { try { loadArea('ember', tc(11), tc(15)); } catch (e2) {} }
   });
 }
@@ -8186,7 +8294,7 @@ const blurFn = () => { for (const k in keys) keys[k] = false; holdPoint = null; 
 window.addEventListener('blur', blurFn);
 const hideSave = () => { try { if (scene === 'area') { S.x = hero.x; S.y = hero.y; } else if (scene === 'sea') { S.boatX = boat.x; S.boatY = boat.y; } save(); } catch (e) {} };
 window.addEventListener('pagehide', hideSave);
-const visFn = () => { if (document.hidden) { hideSave(); if (AC && AC.state === 'running') AC.suspend(); } else if (AC) AC.resume(); };
+const visFn = () => { if (document.hidden) { hideSave(); if (AC && AC.state === 'running') { try { const p = AC.suspend(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } } else if (AC && AC.state !== 'closed') acResume(); };
 document.addEventListener('visibilitychange', visFn);
 
 // ===================== LOOP =====================
@@ -8416,7 +8524,8 @@ function dpadSlots() {
 }
 function itemOwned(it) { if (it === 'disc') return !!S.disc; if (it === 'bomb') return !!S.bag; if (it === 'lens') return !!S.flags.lens; if (it === 'sight') return !!S.flags.sight; return true; }
 function useSlot(dir) {
-  if (!(scene === 'area' || scene === 'sea') || dialog || overlay || fade.phase) return;
+  // items are unavailable (and the ring hidden) during minigames and the epilogue cutscene
+  if (!(scene === 'area' || scene === 'sea') || dialog || overlay || fade.phase || epi8.on || mgRingHide9()) return;
   dpadFlash[dir] = 1;
   const it = dpadSlots()[dir];
   if (!itemOwned(it)) { SFX.error(); toast(it === 'disc' ? "You don't have the Gale Disc yet" : it === 'lens' ? "You don't have the Tideglass Lens yet" : it === 'sight' ? "Pip hasn't learned the Wake-Sight yet" : "You don't have the Bomb Satchel yet", '#cfd8ff'); return; }
@@ -8436,7 +8545,7 @@ function useSlot(dir) {
   else if (it === 'sight') toggleSight();
 }
 function itemRingVisible() {
-  return (scene === 'area' || scene === 'sea') && !dialog && !overlay && !fade.phase && !mgRingHide9() && touchUI && !(typeof gpdbg !== 'undefined' && gpdbg.on);
+  return (scene === 'area' || scene === 'sea') && !dialog && !overlay && !fade.phase && !epi8.on && !mgRingHide9() && touchUI && !(typeof gpdbg !== 'undefined' && gpdbg.on);
 }
 function itemRingLayout() {
   const R = clamp(Math.min(W, H) * 0.085, 27, 40);
