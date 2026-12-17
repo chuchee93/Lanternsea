@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="polish1-2026-12-16">
+<meta name="lanternsea-build" content="cam1-2026-12-17">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "polish1-2026-12-16";
+  var BUILD = "cam1-2026-12-17";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -1186,7 +1186,7 @@ function loadArea(id, px, py) {
   banner = { text: def.name, t: 3 };
   snapCam();
 }
-function snapCam() { const vw = W / zoom, vh = H / zoom; cam.x = clampCam(hero.x - vw / 2, A.w * T, vw); cam.y = clampCam(hero.y - 12 - vh / 2, A.h * T, vh); }
+function snapCam() { const vw = W / zoom, vh = H / zoom; cam.x = hero.x - vw / 2; cam.y = hero.y - 12 - vh / 2; } // cam1: always center on Wren (no map-edge clamp)
 function clampCam(v, size, view) { return size <= view ? (size - view) / 2 : clamp(v, 0, size - view); }
 
 // ---------- movement ----------
@@ -6778,8 +6778,8 @@ function updateArea(dt) {
   updateParts(dt);
   // camera
   const vw = W / zoom, vh = H / zoom;
-  const tx = clampCam(hero.x - vw / 2, A.w * T, vw), ty = clampCam(hero.y - 12 - vh / 2, A.h * T, vh);
-  cam.x = lerp(cam.x, tx, Math.min(1, dt * 8)); cam.y = lerp(cam.y, ty, Math.min(1, dt * 8));
+  // cam1: camera stays locked dead-center on Wren and follows exactly (no map-edge clamp, no lag)
+  cam.x = hero.x - vw / 2; cam.y = hero.y - 12 - vh / 2;
 }
 function lanternOut() {
   hero.inv = 99;
@@ -6922,7 +6922,7 @@ function updateSea(dt) {
   updateParts(dt);
   S.boatX = boat.x; S.boatY = boat.y;
   const z = seaZoom(); const vw = W / z, vh = H / z;
-  cam.x = lerp(cam.x, clamp(boat.x - vw / 2, seaX0() - 200, SEA.w + 200 - vw), Math.min(1, dt * 4)); cam.y = lerp(cam.y, clamp(boat.y - vh / 2, -200, SEA.h + 200 - vh), Math.min(1, dt * 4));
+  cam.x = boat.x - vw / 2; cam.y = boat.y - vh / 2; // cam1: locked dead-center on the boat
 }
 function seaHurt(x, y, msg) {
   boat.inv = 1.5; boat.route = []; boat.speed = 0; const a = Math.atan2(boat.y - y, boat.x - x); boat.x += Math.cos(a) * 20; boat.y += Math.sin(a) * 20;
@@ -7203,10 +7203,14 @@ function renderArea() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = dungeon ? '#05050a' : '#16467e'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(k, 0, 0, k, Math.round((-cam.x + sx) * k), Math.round((-cam.y + sy) * k));
   const vx = cam.x, vy = cam.y, vw = W / z, vh = H / z, Wd = A.w * T, Hd = A.h * T;
+  // cam1: camera can go past the map edges (player stays centered) -> draw mirrored copies of the map art beyond the bounds
+  const surround = vx < 0 || vy < 0 || vx + vw > Wd || vy + vh > Hd;
+  if (surround && A.gfx && !DBG.noStatic) { const mir = (img) => { for (let iy = -2; iy <= 2; iy++) for (let ix = -2; ix <= 2; ix++) { if (!ix && !iy) continue; const x0 = ix * Wd, y0 = iy * Hd; if (x0 > vx + vw || x0 + Wd < vx || y0 > vy + vh || y0 + Hd < vy) continue; ctx.save(); const fx = ix % 2 !== 0, fy = iy % 2 !== 0; ctx.translate(fx ? (ix + 1) * Wd : ix * Wd, fy ? (iy + 1) * Hd : iy * Hd); ctx.scale(fx ? -1 : 1, fy ? -1 : 1); ctx.drawImage(img, 0, 0, Wd, Hd); ctx.restore(); } }; if (dungeon) { mir(A.gfx.water); mir(A.gfx.land); } else { const wc = A.gfx.water, cw = wc.width, ch = wc.height, ex = vx - 2, ey = vy - 2, er = vx + vw + 2, eb = vy + vh + 2; if (ex < 0) ctx.drawImage(wc, 0, 0, 1, ch, ex, 0, -ex, Hd); if (er > Wd) ctx.drawImage(wc, cw - 1, 0, 1, ch, Wd, 0, er - Wd, Hd); if (ey < 0) ctx.drawImage(wc, 0, 0, cw, 1, 0, ey, Wd, -ey); if (eb > Hd) ctx.drawImage(wc, 0, ch - 1, cw, 1, 0, Hd, Wd, eb - Hd); if (ex < 0 && ey < 0) ctx.drawImage(wc, 0, 0, 1, 1, ex, ey, -ex, -ey); if (er > Wd && ey < 0) ctx.drawImage(wc, cw - 1, 0, 1, 1, Wd, ey, er - Wd, -ey); if (ex < 0 && eb > Hd) ctx.drawImage(wc, 0, ch - 1, 1, 1, ex, Hd, -ex, eb - Hd); if (er > Wd && eb > Hd) ctx.drawImage(wc, cw - 1, ch - 1, 1, 1, Wd, Hd, er - Wd, eb - Hd); } }
   if (!DBG.noStatic) ctx.drawImage(A.gfx.water, 0, 0, Wd, Hd);
   // water fx
   ctx.save(); ctx.beginPath(); ctx.rect(Math.max(0, vx), Math.max(0, vy), Math.min(Wd, vw), Math.min(Hd, vh)); ctx.clip();
   if (!DBG.noWater && A.waterPath) waterLayers(vx, vy, vw, vh, dungeon ? 0.35 : 1, 1, false, A.waterPath);
+  if (surround && !dungeon && !DBG.noWater) { ctx.save(); ctx.beginPath(); ctx.rect(vx - 2, vy - 2, vw + 4, vh + 4); ctx.rect(0, 0, Wd, Hd); ctx.clip('evenodd'); waterLayers(vx, vy, vw, vh, 1, 1, false, null); ctx.restore(); }
   const tx0 = Math.max(0, Math.floor(vx / T) - 1), tx1 = Math.min(A.w - 1, Math.floor((vx + vw) / T) + 1), ty0 = Math.max(0, Math.floor(vy / T) - 1), ty1 = Math.min(A.h - 1, Math.floor((vy + vh) / T) + 3);
   ctx.lineCap = 'round';
   for (const s of A.shore) {
@@ -8005,7 +8009,7 @@ function gpScan() {
   return out;
 }
 function gpIsNintendo(id) { return /nintendo|switch|joy-?con|057e|pro controller/i.test(String(id || '')); }
-function gpEngage() { if (!gp.using) { gp.using = true; toast('Controller connected', '#d8f0ff'); } }
+function gpEngage() { if (!gp.using) { gp.using = true; } }
 function gpRelease() { gp.using = false; }
 function gpBtn(p, i) { const b = p.buttons && p.buttons[i]; if (b == null) return false; return typeof b === 'number' ? b > 0.5 : !!(b.pressed || b.value > 0.5); }
 function gpEdge(p, i) { return gpBtn(p, i) && !gp.prev[i]; }
@@ -8375,7 +8379,7 @@ function render() {
   drawTouchControls();
   try { drawItemRing(); } catch (e) { window.__ringErr = String(e && e.stack || e); }
   if (opts && opts.debug) { try { window.__ring = itemRingLayout(); window.__aiming = () => aiming; window.__g = { get W(){return W}, exp8: { get skiff(){return skiff8}, get lens(){return lensOn}, get sight(){return sightOn}, get sing(){return sing8T}, get ents(){return ents}, get A(){return A}, get epi(){return epi8}, get flood(){return A && A.fl}, startSeaPhase8, restartPhase8, startPhase8, hwPos7, litCount8, bossRetry8, objective: expObjective8, finishEpi8 }, exp7: { objective, drawPost7, drawSeaExp7, get nk(){return nightK()}, STORM, WICK, CROSS, WRECK7, ROPE7, BEAM2, BEAM3, HC_ISLE, crossOK, hushMissing, hwPos7, hushVisible7, tideTurnIn, get hold(){return hold7}, get ents(){return ents} }, get fatal(){return fatalErr ? String(fatalErr.stack || fatalErr) : null}, exp6: { get ents(){return ents}, get A(){return A}, get w(){return ents.find(e=>e.t==='wprime')}, get shades(){return ents.filter(e=>e.t==='wshade'&&!e.dead)}, get race(){return race6}, get sight(){return sightOn}, toggleSight, SOUND, SND_HEART, SND_SHRINE, SND_WRECK, sndQ, soundOpen, get lantern(){return lantern}, set lantern(v){lantern=v}, get pc(){return wpPoolCd} }, exp5: { get ents(){return ents}, get A(){return A}, get beams(){return spBeams}, get roc(){return ents.find(e=>e.t==='roc')}, get disc(){return disc}, spBeamHits, rocSheltered, GALE }, exp2: { tideV, nightK, fragCount, tideName, phaseName, FC, dayNum, AREAS, mapTools, X3, trailDone, get anchors() { return anchors; } }, get H(){return H}, get scene(){return scene}, get dialog(){return dialog}, get overlay(){return overlay}, get banner(){return banner}, get toasts(){return toasts}, get safe(){return safe}, get gpdbg(){return gpdbg}, S, A, ctx, get aiming(){return aiming}, uiButtons, ctrlLayout, touchControlsOn, dialogBox, wrap, FONT, itemRingVisible, toast, pipHint, seaAction, doSeaAction, startHush, EXP, get fogX() { return fogX; }, set fogX(v) { fogX = v; }, get boat() { return boat; }, get cam() { return cam; } }; window.__g.exp9 = exp9Debug(); window.__g.exp4 = { get lensOn() { return lensOn; }, toggleLens, turnWheel, cisGateOpen, LCACHE, get maw() { return ents.find((q) => q.t === 'maw'); }, get ents() { return ents; }, get A() { return A; }, get bombs() { return bombs; }, get hero() { return hero; }, tideTurnIn, mawHit, nearestInteract, interact, solid }; window.__remapL = remapLayout(); window.__dpadSlots = dpadSlots; window.__remap = remap; } catch (e) {} }
-  try { drawGpHint(); } catch (e) {}
+  void 0; // cam1: controller hint removed
   if (fatalErr) drawFatal();
   try { drawGpDebug(); } catch (e) {}
 }
