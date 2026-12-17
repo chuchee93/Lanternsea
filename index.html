@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="ui-layout2-2026-12-17">
+<meta name="lanternsea-build" content="saveslots1-2026-12-17">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "ui-layout2-2026-12-17";
+  var BUILD = "saveslots1-2026-12-17";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -1533,7 +1533,8 @@ function openChest(c) {
   if (c.open) return; c.open = true; S.flags['chest:' + c.id] = true; if (c.item === 'frag') S.flags['frag:' + c.id] = true;
   for (let i = 0; i < 24; i++) { const a = rnd(TAU), l = rnd(0.6, 1.2); part({ x: c.x, y: c.y - 14, z: 10, vx: Math.cos(a) * rnd(20, 70), vy: Math.sin(a) * rnd(10, 40), vz: rnd(40, 120), g: 80, life: l, max: l, size: rnd(1.5, 3), col: '#fff2b0', type: 'spark' }); }
   c.reveal = 1.6;
-  award(c.item, c.item === 'pearl' ? () => { startFade(() => { scene = 'ending'; endingT = 0; mood = 'title'; autosave('ending', true); }); } : undefined);
+  // saveslots1: the Dawn Pearl no longer ends the game (leftover pre-expansion ending). Story continues into the Hush chapter.
+  award(c.item, c.item === 'pearl' ? () => { if (!S.flags.hush) { S.flags.hush = true; S.act = Math.max(S.act || 0, 1); banner = { text: 'The Dawn Pearl is yours. Bring it home!', t: 3 }; autosave('pearl', true); } } : undefined);
 }
 function talk(n) {
   if (expTalk4(n) || expTalk2(n)) return;
@@ -8594,10 +8595,10 @@ function mapSrc() { return scene === 'sea' ? { w: SEA.w - seaX0(), h: SEA.h, x0:
 function mapSide() { return W > H; }
 function mapPanel() { const pw = clamp(W * 0.33, 236, 320), x1 = W - safe.r - 10; return { x0: x1 - pw, x1, pw }; }
 function mapRect() { const src = mapSrc(); if (mapSide()) { const P = mapPanel(), top = 66, bot = 14 + (touchUI ? safe.b : 0), L = safe.l + 12, aw = P.x0 - 14 - L, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc, fx = L + (aw - w) / 2; return { x: fx - src.x0 * sc, y: top + (ah - h) / 2, w: w + src.x0 * sc, h: scene === 'sea' ? Math.min(h, 2600 * sc) : h, fh: h, sc, fx, fw: w }; }
-  const top = 60, bot = 76, aw = W - 24, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc, fx = (W - w) / 2; return { x: fx - src.x0 * sc, y: top + (ah - h) / 2, w: w + src.x0 * sc, h: scene === 'sea' ? Math.min(h, 2600 * sc) : h, fh: h, sc, fx, fw: w }; }
-function mapTools() { const ids = [['red', 'Red ink'], ['blue', 'Blue ink'], ['erase', 'Eraser'], ['clear', 'Clear'], ['log', 'Log'], ['items', 'Items'], ['music', S.music ? 'Music On' : 'Music Off'], ['save', 'Save'], ['touchui', 'Touch Layout'], ['close', 'Close']];
+  const top = 60, bot = 116, aw = W - 24, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc, fx = (W - w) / 2; return { x: fx - src.x0 * sc, y: top + (ah - h) / 2, w: w + src.x0 * sc, h: scene === 'sea' ? Math.min(h, 2600 * sc) : h, fh: h, sc, fx, fw: w }; }
+function mapTools() { const ids = [['red', 'Red ink'], ['blue', 'Blue ink'], ['erase', 'Eraser'], ['clear', 'Clear'], ['log', 'Log'], ['items', 'Items'], ['music', S.music ? 'Music On' : 'Music Off'], ['save', 'Save'], ['touchui', 'Touch Layout'], ['title', 'Title Screen'], ['close', 'Close']];
   if (mapSide()) { const P = mapPanel(), cols = 2, rows = Math.ceil(ids.length / cols), gap = 8, pad = 10, top = 16 + safe.t, bot = 12 + (touchUI ? safe.b : 0); const bw = (P.pw - pad * 2 - gap) / cols, bh = clamp((H - top - bot - gap * (rows - 1)) / rows, 30, 46); const gh = bh * rows + gap * (rows - 1), y0 = top + (H - top - bot - gh) / 2 + bh / 2; return ids.map((t, i) => ({ id: t[0], label: t[1], col: i % cols, row: Math.floor(i / cols), cols, x: P.x0 + pad + bw / 2 + (i % cols) * (bw + gap), y: y0 + Math.floor(i / cols) * (bh + gap), w: bw, h: bh })); }
-  const cols = 5, bw = Math.min(120, (W - 24) / cols - 6); return ids.map((t, i) => ({ id: t[0], label: t[1], col: i % cols, row: Math.floor(i / cols), cols, x: W / 2 + ((i % cols) - (cols - 1) / 2) * (bw + 6), y: H - 40 - (touchUI ? safe.b : 0) - (1 - Math.floor(i / cols)) * 40, w: bw, h: 34 })); }
+  const cols = 4, bw = Math.min(120, (W - 24) / cols - 6), rows = Math.ceil(ids.length / cols); return ids.map((t, i) => ({ id: t[0], label: t[1], col: i % cols, row: Math.floor(i / cols), cols, x: W / 2 + ((i % cols) - (cols - 1) / 2) * (bw + 6), y: H - 30 - (touchUI ? safe.b : 0) - (rows - 1 - Math.floor(i / cols)) * 40, w: bw, h: 34 })); }
 function drawMapOverlay() {
   ctx.fillStyle = 'rgba(6,6,16,0.82)'; ctx.fillRect(0, 0, W, H);
   const r = mapRect();
@@ -8761,6 +8762,287 @@ function renderEnding() {
   ctx.font = FONT(500, 13); ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillText('To be continued... Tap to return to the title, then Continue to begin the next chapter.', W / 2, H * 0.85 + 24);
   ctx.globalAlpha = 1;
   if (fade.a > 0) { ctx.fillStyle = 'rgba(4,4,12,' + fade.a + ')'; ctx.fillRect(0, 0, W, H); }
+}
+
+// ===================== SAVE SLOTS (3 renamable slots) + TITLE SCREEN BUTTON =====================
+// Slots live in localStorage under SLOTS_KEY: { v: 3, active, migrated, slots: [{ name, data }] }.
+// The legacy single save (SAVE_KEY) is migrated losslessly into Slot 1 the first time, and is never deleted.
+const SLOTS_KEY = 'lanternsea_slots_v1';
+const SLOT_N = 3, SLOT_NAME_MAX = 20;
+let slotsDB = null; // { v, active, migrated, slots: [{name, data:string|null}] }
+function slotDefaultName(i) { return 'Save ' + (i + 1); }
+function cleanSlotName(s, i) { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, SLOT_NAME_MAX).trim(); return s || slotDefaultName(i); }
+function parseSlots(raw) {
+  try {
+    const o = JSON.parse(raw || 'null');
+    if (!o || typeof o !== 'object' || !Array.isArray(o.slots)) return null;
+    const d = { v: 3, active: 0, migrated: !!o.migrated, slots: [] };
+    for (let i = 0; i < SLOT_N; i++) { const s = o.slots[i] || {}; d.slots.push({ name: cleanSlotName(s.name, i), data: typeof s.data === 'string' && validSave(s.data) ? s.data : null }); }
+    d.active = (o.active | 0) >= 0 && (o.active | 0) < SLOT_N ? (o.active | 0) : 0;
+    return d;
+  } catch (e) { return null; }
+}
+function slotsRead() {
+  let raw = null;
+  try { raw = window.localStorage.getItem(SLOTS_KEY); } catch (e) {}
+  const d = parseSlots(raw);
+  if (d) return d;
+  return null;
+}
+function slotsWrite() {
+  if (!slotsDB) return;
+  const raw = JSON.stringify(slotsDB);
+  try { if (window.localStorage) window.localStorage.setItem(SLOTS_KEY, raw); } catch (e) {}
+  if (store.idbOK && store.idb) idbPut(store.idb, SLOTS_KEY, raw);
+}
+// Called once storage backends are ready, before the title menu shows.
+async function initSlots() {
+  let d = slotsRead();
+  if (!d && store.idbOK && store.idb) d = parseSlots(await idbGet(store.idb, SLOTS_KEY));
+  if (!d) d = parseSlots(null) || { v: 3, active: 0, migrated: false, slots: [0, 1, 2].map((i) => ({ name: slotDefaultName(i), data: null })) };
+  if (!d.migrated) {
+    // legacy single-slot save: use the best copy initStorage already picked (localStorage or IndexedDB)
+    const legacy = (typeof memStore === 'string' && validSave(memStore)) ? memStore : (validSave(storeGet()) ? storeGet() : null);
+    if (legacy && !d.slots[0].data) d.slots[0].data = legacy;
+    d.migrated = true;
+    slotsDB = d; slotsWrite();
+  }
+  slotsDB = d;
+  activeSlot = d.active;
+}
+let activeSlot = 0;
+function slotData(i) { return slotsDB ? slotsDB.slots[i].data : null; }
+function slotFilled(i) { return validSave(slotData(i)); }
+function anySlotSave() { return !!slotsDB && slotsDB.slots.some((s, i) => slotFilled(i)); }
+function setActiveSlot(i) { activeSlot = i; if (slotsDB) { slotsDB.active = i; slotsWrite(); } }
+function slotSummary(i) {
+  const o = parseSave(slotData(i)); if (!o) return null;
+  const s = sanitizeSave(o);
+  const areaName = s.area === 'sea' || s.scene === 'sea' ? 'At sea' : (AREAS[s.area] && AREAS[s.area].name) || 'Ember Isle';
+  const relics = ['pearl', 'disc', 'roc', 'wprime', 'hushReach', 'cgDone', 'epilogue'].filter((k) => s.flags[k]).length + (s.sword ? 1 : 0);
+  return { area: areaName, hearts: s.maxHearts / 2, glim: s.glim, relics, play: s.play, sword: s.sword };
+}
+function renameSlot(i, name) { if (!slotsDB) return; slotsDB.slots[i].name = cleanSlotName(name, i); slotsWrite(); }
+function deleteSlot(i) {
+  if (!slotsDB) return;
+  slotsDB.slots[i].data = null; slotsWrite();
+  if (i === activeSlot) { memStore = null; }
+}
+
+// ---- storage routing: saves go to the active slot ----
+const _legacyStoreSet = storeSet, _legacyStoreGet = storeGet, _legacyHasSave = hasSave, _legacyLoadSave = loadSave;
+storeGet = function () { if (slotsDB) return slotData(activeSlot); return _legacyStoreGet(); };
+storeSet = function (v) {
+  if (!slotsDB) return _legacyStoreSet(v);
+  slotsDB.slots[activeSlot].data = v; slotsDB.active = activeSlot; memStore = v; store.writes++;
+  slotsWrite();
+};
+hasSave = function () { return slotsDB ? anySlotSave() : _legacyHasSave(); };
+loadSave = function () { try { const o = parseSave(storeGet()); if (o) { S = sanitizeSave(o); return true; } } catch (e) {} return false; };
+
+// ---- reset transient runtime state when switching games / returning to the title ----
+function resetTransientState() {
+  try { if (typeof tlEdit !== 'undefined' && tlEdit) tlClose(false); } catch (e) {}
+  overlay = null; dialog = null; toasts = []; parts = []; pickups = [];
+  try { mapLog9 = false; } catch (e) {}
+  try { disc = null; } catch (e) {}
+  try { mg9 = null; } catch (e) {}
+  fade.a = 0; fade.phase = 0; fade.cb = null;
+  moveTarget = null; attackTarget = null; holdPoint = null; joy.active = false; joy.id = null;
+  for (const k in keys) keys[k] = false;
+  title.press = null; title.delSlot = -1; title.renaming = false;
+}
+function returnToTitle() {
+  if (startedOnce && scene !== 'title') { try { save(); } catch (e) {} }
+  startedOnce = false;
+  resetTransientState();
+  scene = 'title'; mood = 'title';
+  showTitleMenu();
+}
+
+// ---- title screen slot UI ----
+title.delSlot = -1; title.renaming = false;
+function slotLayout() {
+  const side = W > H;
+  const cards = [], btns = [];
+  if (side) {
+    const gap = 14, cw = Math.min(270, (W - safe.l - safe.r - 32 - gap * 2) / 3), ch = Math.min(176, H - 150 - safe.b - 34);
+    const x0 = W / 2 - (cw * 3 + gap * 2) / 2, y0 = Math.max(H * 0.40, 150);
+    for (let i = 0; i < SLOT_N; i++) cards.push({ i, x: x0 + i * (cw + gap), y: y0, w: cw, h: ch });
+  } else {
+    const cw = Math.min(340, W - 28), gap = 10, top = Math.max(H * 0.36, 170), avail = H - top - safe.b - 56;
+    const ch = Math.min(150, (avail - gap * 2) / 3), x0 = W / 2 - cw / 2;
+    for (let i = 0; i < SLOT_N; i++) cards.push({ i, x: x0, y: top + i * (ch + gap), w: cw, h: ch });
+  }
+  for (const c of cards) {
+    const filled = slotFilled(c.i), pad = 8, bh = Math.min(36, Math.max(28, c.h * 0.22)), by = c.y + c.h - bh - pad;
+    const n = filled ? 3 : 2, bgap = 6, bw = (c.w - pad * 2 - bgap * (n - 1)) / n;
+    const ids = filled ? [['play', 'Play'], ['ren', 'Rename'], ['del', 'Delete']] : [['new', 'New Game'], ['ren', 'Rename']];
+    ids.forEach((b, k) => btns.push({ id: b[0] + c.i, slot: c.i, act: b[0], label: b[1], x: c.x + pad + k * (bw + bgap), y: by, w: bw, h: bh }));
+  }
+  return { cards, btns };
+}
+titleButtons = function () { return slotLayout().btns; };
+function drawSlotButton(b, selected) {
+  const gb = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+  if (b.act === 'del') { gb.addColorStop(0, '#e8908a'); gb.addColorStop(1, '#a8383a'); }
+  else if (b.act === 'ren') { gb.addColorStop(0, '#cfc8ff'); gb.addColorStop(1, '#7a6ad8'); }
+  else { gb.addColorStop(0, '#ffe7a0'); gb.addColorStop(1, '#d8962a'); }
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 8; ctx.fillStyle = gb; rr(b.x, b.y, b.w, b.h, b.h / 2); ctx.fill(); ctx.restore();
+  if (selected) { ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.shadowColor = 'rgba(255,240,180,0.9)'; ctx.shadowBlur = 10; rr(b.x - 3, b.y - 3, b.w + 6, b.h + 6, b.h / 2 + 3); ctx.stroke(); ctx.restore(); }
+  let fs = b.act === 'new' ? 14 : 15; ctx.font = FONT(800, fs);
+  while (ctx.measureText(b.label).width > b.w - 8 && fs > 9) { fs -= 0.5; ctx.font = FONT(800, fs); }
+  ctx.textAlign = 'center'; ctx.fillStyle = (b.act === 'play' || b.act === 'new') ? '#2a1a08' : '#ffffff';
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + fs * 0.36);
+}
+function drawSlotCards() {
+  const L = slotLayout(), gpSel = typeof gpActive === 'function' && gpActive();
+  const showSel = (gpSel || title.navKeys) && title.phase === 'menu';
+  L.cards.forEach((c) => {
+    const filled = slotFilled(c.i), active = filled && c.i === activeSlot && false;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 14;
+    const g = ctx.createLinearGradient(0, c.y, 0, c.y + c.h); g.addColorStop(0, 'rgba(52,40,78,0.92)'); g.addColorStop(1, 'rgba(24,18,44,0.94)');
+    ctx.fillStyle = g; rr(c.x, c.y, c.w, c.h, 14); ctx.fill(); ctx.restore();
+    ctx.strokeStyle = active ? 'rgba(255,214,120,0.95)' : 'rgba(255,226,160,0.45)'; ctx.lineWidth = active ? 2.5 : 1.5; rr(c.x, c.y, c.w, c.h, 14); ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.font = FONT(700, 11); ctx.fillStyle = 'rgba(255,232,176,0.7)'; ctx.fillText('SLOT ' + (c.i + 1), c.x + c.w / 2, c.y + 17);
+    let fs = 19; const nm = slotsDB ? slotsDB.slots[c.i].name : slotDefaultName(c.i);
+    ctx.font = FONT(800, fs); while (ctx.measureText(nm).width > c.w - 20 && fs > 11) { fs -= 0.5; ctx.font = FONT(800, fs); }
+    ctx.fillStyle = '#fff2c8'; ctx.fillText(nm, c.x + c.w / 2, c.y + 39);
+    const sm = filled ? slotSummary(c.i) : null;
+    if (sm) {
+      ctx.font = FONT(600, 13); ctx.fillStyle = '#e8e0ff';
+      let an = sm.area; while (ctx.measureText(an).width > c.w - 18 && an.length > 3) an = an.slice(0, -2) + '…';
+      ctx.fillText(an, c.x + c.w / 2, c.y + 60);
+      ctx.font = FONT(500, 12); ctx.fillStyle = 'rgba(255,255,255,0.82)';
+      ctx.fillText('♥ ' + sm.hearts + '   ✦ ' + sm.glim + '   Relics ' + sm.relics, c.x + c.w / 2, c.y + 78);
+      if (c.h > 150) { ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillText('Time ' + fmtTime(sm.play), c.x + c.w / 2, c.y + 95); }
+    } else {
+      ctx.font = FONT(600, 14); ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText('Empty Slot', c.x + c.w / 2, c.y + 66);
+    }
+  });
+  L.btns.forEach((b, k) => drawSlotButton(b, showSel && title.sel === k));
+}
+const _renderTitleSlots = renderTitle;
+renderTitle = function () {
+  _renderTitleSlots();
+  if (title.phase === 'loading') return;
+  // repaint over the old Continue / New Voyage buttons with the slot cards
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const L = slotLayout();
+  const top = Math.min.apply(null, L.cards.map((c) => c.y)) - 8, bot = Math.max.apply(null, L.cards.map((c) => c.y + c.h)) + 8;
+  ctx.fillStyle = 'rgba(10,8,30,0.55)'; ctx.fillRect(0, top, W, bot - top);
+  drawSlotCards();
+  if (title.phase === 'delconfirm') drawDeleteConfirm();
+  if (fade.a > 0) { ctx.fillStyle = 'rgba(4,4,12,' + fade.a + ')'; ctx.fillRect(0, 0, W, H); }
+};
+function deleteConfirmButtons() {
+  const pw = Math.min(340, W - 32), bw = Math.min(130, (pw - 48) / 2), bh = 46;
+  const ph = 150, px = (W - pw) / 2, py = Math.max(safe.t + 8, Math.min(H * 0.5 - ph / 2, H - safe.b - ph - 8));
+  const y = py + ph - bh - 16;
+  return { panel: { x: px, y: py, w: pw, h: ph }, list: [
+    { id: 'delyes', act: 'del', label: 'Delete', x: px + pw / 2 - bw - 8, y, w: bw, h: bh },
+    { id: 'delno', act: 'ren', label: 'Keep', x: px + pw / 2 + 8, y, w: bw, h: bh }] };
+}
+function drawDeleteConfirm() {
+  ctx.fillStyle = 'rgba(4,4,14,0.66)'; ctx.fillRect(0, 0, W, H);
+  const cb = deleteConfirmButtons(), p = cb.panel; panel(p.x, p.y, p.w, p.h, 16);
+  const nm = slotsDB && title.delSlot >= 0 ? slotsDB.slots[title.delSlot].name : '';
+  ctx.textAlign = 'center'; ctx.font = FONT(800, 19); ctx.fillStyle = '#ffe8b0'; ctx.fillText('Delete this save?', W / 2, p.y + 36);
+  ctx.font = FONT(500, 15); ctx.fillStyle = '#f4eeff';
+  wrap('"' + nm + '" will be erased for good.', p.w - 32).forEach((l, i) => ctx.fillText(l, W / 2, p.y + 64 + i * 20));
+  const gpSel = typeof gpActive === 'function' && gpActive();
+  cb.list.forEach((b, i) => drawSlotButton(b, (gpSel || title.navKeys) && title.csel === i));
+}
+
+// ---- rename modal (HTML input, works on iPhone Safari and sandboxed viewers) ----
+let renameEl = null;
+function openRenameModal(i) {
+  closeRenameModal();
+  title.renaming = true; title.renameSlot = i;
+  const host = document.body;
+  const ov = document.createElement('div');
+  ov.id = 'ls-rename';
+  ov.setAttribute('style', 'position:fixed;inset:0;z-index:99999;background:rgba(4,4,14,0.7);display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;');
+  const box = document.createElement('div');
+  box.setAttribute('style', 'background:linear-gradient(#34284e,#18122c);border:2px solid rgba(255,226,160,0.6);border-radius:16px;padding:16px 18px;width:min(320px,88vw);box-shadow:0 10px 30px rgba(0,0,0,0.6);color:#fff2c8;text-align:center;');
+  const h = document.createElement('div'); h.textContent = 'Rename Slot ' + (i + 1); h.setAttribute('style', 'font-weight:800;font-size:18px;margin-bottom:10px;');
+  const inp = document.createElement('input');
+  inp.type = 'text'; inp.maxLength = SLOT_NAME_MAX; inp.value = slotsDB ? slotsDB.slots[i].name : slotDefaultName(i);
+  inp.setAttribute('autocomplete', 'off'); inp.setAttribute('enterkeyhint', 'done');
+  inp.setAttribute('style', 'width:100%;box-sizing:border-box;font-size:17px;padding:9px 10px;border-radius:10px;border:1px solid rgba(255,226,160,0.6);background:#0e0a1e;color:#fff;outline:none;');
+  const row = document.createElement('div'); row.setAttribute('style', 'display:flex;gap:10px;margin-top:12px;');
+  const mk = (txt, primary) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.setAttribute('style', 'flex:1;padding:10px 0;border-radius:22px;border:none;font-weight:800;font-size:16px;' + (primary ? 'background:linear-gradient(#ffe7a0,#d8962a);color:#2a1a08;' : 'background:linear-gradient(#cfc8ff,#7a6ad8);color:#fff;')); return b; };
+  const ok = mk('Save', true), cancel = mk('Cancel', false);
+  const stop = (e) => e.stopPropagation();
+  ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'keydown', 'keyup'].forEach((t) => ov.addEventListener(t, stop));
+  const done = (keep) => { if (keep) { renameSlot(i, inp.value); try { SFX.chime(); } catch (e) {} } closeRenameModal(); };
+  ok.addEventListener('click', () => done(true));
+  cancel.addEventListener('click', () => done(false));
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); done(false); } });
+  row.appendChild(ok); row.appendChild(cancel);
+  box.appendChild(h); box.appendChild(inp); box.appendChild(row); ov.appendChild(box);
+  host.appendChild(ov); renameEl = ov;
+  setTimeout(() => { try { inp.focus(); inp.select(); } catch (e) {} }, 30);
+}
+function closeRenameModal() { if (renameEl && renameEl.parentNode) renameEl.parentNode.removeChild(renameEl); renameEl = null; title.renaming = false; title.shownAt = performance.now(); }
+
+// ---- title input routing ----
+const _titleActivateSlots = titleActivate;
+titleActivate = function (id) {
+  if (title.renaming) return;
+  if (title.phase === 'delconfirm') {
+    SFX.chime();
+    if (id === 'delyes' && title.delSlot >= 0) deleteSlot(title.delSlot);
+    title.delSlot = -1; title.phase = 'menu'; title.shownAt = performance.now(); title.press = null;
+    return;
+  }
+  const m = /^(play|new|ren|del)([0-2])$/.exec(id || '');
+  if (m && title.phase === 'menu') {
+    const i = +m[2], act = m[1];
+    SFX.chime();
+    if (act === 'ren') { openRenameModal(i); return; }
+    if (act === 'del') { if (slotFilled(i)) { title.delSlot = i; title.phase = 'delconfirm'; title.confirmAt = performance.now(); title.csel = 1; title.press = null; } return; }
+    if (act === 'play') { if (!slotFilled(i)) return; setActiveSlot(i); resetTransientState(); continueGame(); return; }
+    if (act === 'new') { if (slotFilled(i)) return; setActiveSlot(i); resetTransientState(); S = newSave(); newGame(); return; }
+  }
+  if (id === 'cont' || id === 'new' || id === 'yes' || id === 'no') { // legacy ids
+    if (id === 'cont') { for (let i = 0; i < SLOT_N; i++) if (slotFilled(i)) { setActiveSlot(i); continueGame(); return; } }
+    return;
+  }
+  _titleActivateSlots(id);
+};
+const _titleDownSlots = titleDown, _titleUpSlots = titleUp;
+function slotHitList() { return title.phase === 'delconfirm' ? deleteConfirmButtons().list : title.phase === 'confirm' ? confirmButtons().list : titleButtons(); }
+titleDown = function (e, sx, sy) {
+  if (title.renaming) return;
+  if (title.phase !== 'delconfirm') return _titleDownSlots(e, sx, sy);
+  title.press = null; if (!titleReady()) return;
+  const b = titleHit(slotHitList(), sx, sy); if (b) title.press = { id: e.pointerId, btn: b.id, phase: title.phase };
+};
+titleUp = function (e) {
+  if (title.renaming) { title.press = null; return; }
+  if (title.phase !== 'delconfirm') return _titleUpSlots(e);
+  const p = title.press; title.press = null;
+  if (!p || p.id !== e.pointerId || p.phase !== title.phase || !titleReady()) return;
+  const [sx, sy] = evPos(e); const b = titleHit(slotHitList(), sx, sy);
+  if (!b || b.id !== p.btn) return;
+  titleActivate(b.id);
+};
+function slotNav(dx, dy) {
+  const L = slotLayout().btns;
+  const n = L.length; const cur = clamp(title.sel | 0, 0, n - 1);
+  const c = L[cur];
+  let best = -1, bd = Infinity;
+  for (let k = 0; k < n; k++) {
+    if (k === cur) continue;
+    const o = L[k], ox = o.x + o.w / 2 - (c.x + c.w / 2), oy = o.y + o.h / 2 - (c.y + c.h / 2);
+    const along = ox * dx + oy * dy; if (along <= 4) continue;
+    const perp = Math.abs(ox * dy - oy * dx);
+    const d = along + perp * 3;
+    if (d < bd) { bd = d; best = k; }
+  }
+  if (best >= 0) title.sel = best;
 }
 
 // ===================== TOUCH UI LAYOUT (custom positions / scales, ui-layout1) =====================
@@ -9100,8 +9382,10 @@ function gpMenuMove(dx, dy) {
   if (!step) return;
   if (scene === 'title') {
     if (title.phase === 'loading') return;
-    if (title.phase === 'confirm') { title.csel = horiz ? (step > 0 ? 1 : 0) : 1 - title.csel; }
-    else { const n = titleButtons().length; title.sel = (title.sel + step + n) % n; }
+    if (title.renaming) return;
+    if (title.phase === 'confirm' || title.phase === 'delconfirm') { title.csel = horiz ? (step > 0 ? 1 : 0) : 1 - title.csel; }
+    else { slotNav(horiz ? step : 0, horiz ? 0 : step); SFX.tick(); return; }
+    if (false) { const n = titleButtons().length; title.sel = (title.sel + step + n) % n; }
     SFX.tick(); return;
   }
   if (overlay === 'shop') { const n = shopRows().length; gp.shopSel = (gp.shopSel + step + n) % n; SFX.tick(); return; }
@@ -9111,7 +9395,7 @@ function gpMenuMove(dx, dy) {
 }
 function gpConfirm() {
   if (fade.phase) return;
-  if (scene === 'title') { if (!titleReady()) return; if (title.phase === 'confirm') titleActivate(title.csel === 0 ? 'yes' : 'no'); else titleActivate(titleButtons()[title.sel].id); return; }
+  if (scene === 'title') { if (!titleReady()) return; if (title.renaming) return; if (title.phase === 'delconfirm') titleActivate(title.csel === 0 ? 'delyes' : 'delno'); else if (title.phase === 'confirm') titleActivate(title.csel === 0 ? 'yes' : 'no'); else titleActivate(titleButtons()[title.sel].id); return; }
   if (scene === 'ending') { if (endingT > 4) startFade(() => { scene = 'title'; mood = 'title'; parts = []; showTitleMenu(); }); return; }
   if (dialog) { advanceDialog(); return; }
   if (overlay === 'shop') { const r = shopRows()[gp.shopSel]; if (!r) return; if (r.close) { overlay = null; say(['Come back anytime!'], 'Nettle'); } else buy(r.it); return; }
@@ -9121,7 +9405,7 @@ function gpConfirm() {
 }
 function gpBack() {
   if (fade.phase) return;
-  if (scene === 'title') { if (title.phase === 'confirm' && titleReady()) titleActivate('no'); return; }
+  if (scene === 'title') { if (title.phase === 'delconfirm' && titleReady()) titleActivate('delno'); else if (title.phase === 'confirm' && titleReady()) titleActivate('no'); return; }
   if (dialog) return;
   if (overlay === 'shop') { overlay = null; say(['Come back anytime!'], 'Nettle'); return; }
   if (overlay === 'items') { remapBack(); return; }
@@ -9215,6 +9499,7 @@ function continueGame() {
 }
 function mapToolAction(id) {
   if (id === 'touchui') { openTouchEditor(); return; }
+  if (id === 'title') { returnToTitle(); return; }
   if (id === 'close') { overlay = null; mapLog9 = false; }
   else if (id === 'log') mapLog9 = !mapLog9;
   else if (id === 'clear') { S.notes[mapKey()] = []; save(); }
@@ -9239,7 +9524,7 @@ function pressButton(b) {
 }
 // ---------- title menu input (explicit button presses only, acted on pointerup) ----------
 const TITLE_GUARD = 400;
-function titleReady() { return title.phase !== 'loading' && performance.now() - (title.phase === 'confirm' ? title.confirmAt : title.shownAt) >= TITLE_GUARD; }
+function titleReady() { return title.phase !== 'loading' && performance.now() - ((title.phase === 'confirm' || title.phase === 'delconfirm') ? title.confirmAt : title.shownAt) >= TITLE_GUARD; }
 function titleDown(e, sx, sy) {
   title.press = null;
   if (!titleReady()) return;
@@ -9350,14 +9635,18 @@ function onKey(e, down) {
   if (scene === 'title') {
     if (!titleReady()) return;
     title.navKeys = true;
-    const confirm = title.phase === 'confirm';
+    if (title.renaming) return;
+    const confirm = title.phase === 'confirm' || title.phase === 'delconfirm';
     const n = confirm ? 2 : titleButtons().length;
     const cur = () => confirm ? title.csel : title.sel;
     const set = (v) => { if (confirm) title.csel = v; else title.sel = v; };
-    if (code === 'ArrowUp' || code === 'ArrowLeft' || code === 'KeyW' || code === 'KeyA') { set((cur() + n - 1) % n); SFX.tick(); }
-    else if (code === 'ArrowDown' || code === 'ArrowRight' || code === 'KeyS' || code === 'KeyD') { set((cur() + 1) % n); SFX.tick(); }
-    else if (code === 'Enter' || code === 'Space') { if (confirm) titleActivate(title.csel === 0 ? 'yes' : 'no'); else titleActivate(titleButtons()[title.sel].id); }
-    else if (code === 'Escape' && confirm) titleActivate('no');
+    const mv = (dx, dy) => { if (confirm) set(dx + dy > 0 ? 1 : 0); else slotNav(dx, dy); SFX.tick(); };
+    if (code === 'ArrowUp' || code === 'KeyW') mv(0, -1);
+    else if (code === 'ArrowLeft' || code === 'KeyA') mv(-1, 0);
+    else if (code === 'ArrowDown' || code === 'KeyS') mv(0, 1);
+    else if (code === 'ArrowRight' || code === 'KeyD') mv(1, 0);
+    else if (code === 'Enter' || code === 'Space') { if (title.phase === 'delconfirm') titleActivate(title.csel === 0 ? 'delyes' : 'delno'); else if (confirm) titleActivate(title.csel === 0 ? 'yes' : 'no'); else titleActivate(titleButtons()[title.sel].id); }
+    else if (code === 'Escape' && confirm) titleActivate(title.phase === 'delconfirm' ? 'delno' : 'no');
     return;
   }
   if (scene === 'ending') { if ((code === 'Enter' || code === 'Space') && endingT > 4) startFade(() => { scene = 'title'; mood = 'title'; showTitleMenu(); }); return; }
@@ -9596,9 +9885,10 @@ try { if (window.visualViewport) window.visualViewport.addEventListener('resize'
 genTextures();
 seaGfx = buildSeaGfx();
 mood = 'title';
-initStorage().then(() => { if (running && scene === 'title') showTitleMenu(); }, () => { store.ready = true; if (running && scene === 'title') showTitleMenu(); });
+const slotsReady = () => initSlots().catch(() => {});
+initStorage().then(slotsReady, () => { store.ready = true; return slotsReady(); }).then(() => { if (running && scene === 'title') showTitleMenu(); }, () => { if (running && scene === 'title') showTitleMenu(); });
 raf = requestAnimationFrame(frame);
-if (opts && opts.debug) window.__ls = { newGame, continueGame, loadArea, enterSea, dock, award, swing, placeBomb, throwDisc, interact, nearestInteract, pressButton, uiButtons, get S() { return S; }, set S(v) { S = v; }, gp, title, store, get scene() { return scene; }, set scene(v) { scene = v; }, get A() { return A; }, get ents() { return ents; }, hero, boat, keys, get dialog() { return dialog; }, set dialog(v) { dialog = v; }, get overlay() { return overlay; }, set overlay(v) { overlay = v; }, get lantern() { return lantern; }, set lantern(v) { lantern = v; }, DBG, tick(n, dt) { for (let i = 0; i < n; i++) { time += dt; update(dt); } render(); }, render, get fade() { return fade; }, get parts() { return parts; } , set endingT(v) { endingT = v; } };
+if (opts && opts.debug) window.__ls = { newGame, continueGame, loadArea, enterSea, dock, award, swing, placeBomb, throwDisc, interact, nearestInteract, pressButton, uiButtons, get S() { return S; }, set S(v) { S = v; }, gp, title, store, get scene() { return scene; }, set scene(v) { scene = v; }, get A() { return A; }, get ents() { return ents; }, hero, boat, keys, get dialog() { return dialog; }, set dialog(v) { dialog = v; }, get overlay() { return overlay; }, set overlay(v) { overlay = v; }, get lantern() { return lantern; }, set lantern(v) { lantern = v; }, DBG, tick(n, dt) { for (let i = 0; i < n; i++) { time += dt; update(dt); } render(); }, render, get fade() { return fade; }, get parts() { return parts; } , set endingT(v) { endingT = v; }, titleButtons, titleActivate, slotLayout };
 
 // ===================== D-PAD ITEM SLOTS =====================
 // Four item slots on the controller D-pad (buttons 12..15) and on a small touch ring in the top-right corner.
