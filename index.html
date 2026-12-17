@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="saveslots3-2026-12-17">
+<meta name="lanternsea-build" content="ctrl-npcfreeze1-2026-12-17">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "saveslots3-2026-12-17";
+  var BUILD = "ctrl-npcfreeze1-2026-12-17";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -7535,7 +7535,25 @@ function npcStepN(s, dt, indoor) {
   if (Math.abs(dx) > Math.abs(dy)) s.ent && (s.ent.fx = Math.sign(dx));
 }
 function npcDoorSoundN(isl, house) { try { if (scene === 'area' && A && (A.id === isl || A.id === house)) SFX.door(); } catch (e) {} }
+// ctrl-npcfreeze1: the NPC being talked to stays put until its conversation is fully over
+let npcTalkN = null, npcTalkIdleN = 0;
+const _talkNpcN = talk;
+talk = function (n) {
+  _talkNpcN(n);
+  try {
+    if (n && (dialog || overlay === 'shop')) {
+      npcTalkN = n; npcTalkIdleN = 0;
+      const dx = hero.x - n.x; if (Math.abs(dx) > 3) n.fx = Math.sign(dx);
+    }
+  } catch (e) {}
+};
+function npcTalkFrozenN(s) {
+  if (!npcTalkN) return false;
+  if (s.ent === npcTalkN) return true;
+  return !npcTalkN.npcN && !!s.d && s.d.name === npcTalkN.name && scene === 'area' && A && A.id === s.d.isl;
+}
 function npcUpdateOneN(s, dt) {
+  if (npcTalkFrozenN(s)) return;
   const d = s.d, p = npcPhaseN(d), wantOut = npcWantOutN(p);
   const visible = scene === 'area' && A && ((s.mode === 'in' && A.id === d.house) || (s.mode === 'out' && A.id === d.isl));
   if (s.pause > 0) { s.pause -= dt; return; }
@@ -7596,11 +7614,12 @@ update = function (dt) {
   _updateN(dt);
   try {
     if (!startedOnce) return;
+    if (npcTalkN) { if (dialog || overlay === 'shop') npcTalkIdleN = 0; else if ((npcTalkIdleN += dt) > 0.05) npcTalkN = null; }
     npcClockN += dt;
     for (const d of NPC_DEFS_N) npcUpdateOneN(npcInitN(d), dt);
     npcSyncN();
     // never let an NPC stand on a house door tile / exit mat: step it aside
-    if (scene === 'area' && A) for (const e of ents) if (e.npcN) {
+    if (scene === 'area' && A) for (const e of ents) if (e.npcN && !(npcTalkN && (e === npcTalkN || (npcStatesN[e.npcN] && npcTalkFrozenN(npcStatesN[e.npcN]))))) {
       if (A.def.house) { const dc = Math.floor(A.w / 2); if (e.y > (A.h - 1.6) * T && Math.abs(e.x - dc * T) < 22) { const s = npcStatesN[e.npcN]; s.x += (s.x < dc * T ? -1 : 1) * 30 * dt * 4; } }
     }
   } catch (e) {}
@@ -9092,7 +9111,7 @@ function drawVirtualKeyboard() {
   if (vk.fresh && vk.text) { ctx.fillStyle = 'rgba(255,208,112,0.3)'; ctx.fillRect(f.x + 7, f.y + 5, Math.min(tw + 4, f.w - 12), f.h - 10); }
   ctx.fillStyle = '#ffffff'; ctx.fillText(vk.text, f.x + 9, f.y + f.h / 2 + 1);
   if (Math.floor(time * 2) % 2 === 0) { const cx = f.x + 10 + tw; ctx.fillStyle = '#ffd070'; ctx.fillRect(Math.min(cx, f.x + f.w - 4), f.y + 6, 2, f.h - 12); }
-  for (const b of L.keys) {
+  L.keys.forEach((b, bi) => {
     const pressed = vk.press && vk.press.id === b.id;
     const gg = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
     if (b.kind === 'pri') { gg.addColorStop(0, '#ffe7a0'); gg.addColorStop(1, '#d8962a'); }
@@ -9101,13 +9120,14 @@ function drawVirtualKeyboard() {
     else { gg.addColorStop(0, pressed ? '#6a5aa8' : '#3e3266'); gg.addColorStop(1, pressed ? '#4a3c80' : '#261e44'); }
     ctx.fillStyle = gg; rr(b.x, b.y, b.w, b.h, Math.min(9, b.h / 3)); ctx.fill();
     ctx.strokeStyle = 'rgba(255,226,160,0.28)'; ctx.lineWidth = 1; rr(b.x, b.y, b.w, b.h, Math.min(9, b.h / 3)); ctx.stroke();
+    if (vk.sel === bi && typeof gp !== 'undefined' && gp.using) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; rr(b.x - 1.5, b.y - 1.5, b.w + 3, b.h + 3, Math.min(10, b.h / 3)); ctx.stroke(); }
     let lab = b.label;
     if (b.id.length === 1 && /[a-z]/.test(b.id) && vk.shift) lab = lab.toUpperCase();
     const dark = b.kind === 'pri' || (b.id === 'shift' && vk.shift);
     const kfs = b.id.length === 1 ? Math.min(20, b.h * 0.5) : Math.min(16, b.h * 0.42);
     ctx.font = FONT(800, kfs); ctx.textAlign = 'center'; ctx.fillStyle = dark ? '#2a1a08' : '#ffffff';
     ctx.fillText(lab, b.x + b.w / 2, b.y + b.h / 2 + 1);
-  }
+  });
   ctx.textBaseline = 'alphabetic';
   ctx.restore();
 }
@@ -9186,6 +9206,24 @@ function slotNav(dx, dy) {
     if (d < bd) { bd = d; best = k; }
   }
   if (best >= 0) title.sel = best;
+}
+
+// ctrl-npcfreeze1: controller navigation of the built-in rename keyboard
+function vkNav(dx, dy) {
+  if (!vk || (!dx && !dy)) return;
+  const K = vkLayout().keys; if (!K.length) return;
+  if (vk.sel == null || vk.sel >= K.length) { vk.sel = Math.max(0, K.findIndex((k) => k.id === 'q')); }
+  const c = K[vk.sel], horiz = Math.abs(dx) > Math.abs(dy);
+  let best = -1, bd = Infinity;
+  for (let k = 0; k < K.length; k++) {
+    if (k === vk.sel) continue;
+    const o = K[k], ox = o.x + o.w / 2 - (c.x + c.w / 2), oy = o.y + o.h / 2 - (c.y + c.h / 2);
+    const along = horiz ? ox * Math.sign(dx) : oy * Math.sign(dy); if (along <= 4) continue;
+    const perp = horiz ? Math.abs(oy) : Math.abs(ox);
+    const d = along + perp * 3;
+    if (d < bd) { bd = d; best = k; }
+  }
+  if (best >= 0) { vk.sel = best; try { SFX.tick(); } catch (e) {} }
 }
 
 // ===================== TOUCH UI LAYOUT (custom positions / scales, ui-layout1) =====================
@@ -9525,6 +9563,7 @@ function gpMenuMove(dx, dy) {
   if (!step) return;
   if (scene === 'title') {
     if (title.phase === 'loading') return;
+    if (typeof vk !== 'undefined' && vk) { vkNav(dx, dy); return; }
     if (title.renaming) return;
     if (title.phase === 'confirm' || title.phase === 'delconfirm') { title.csel = horiz ? (step > 0 ? 1 : 0) : 1 - title.csel; }
     else { slotNav(horiz ? step : 0, horiz ? 0 : step); SFX.tick(); return; }
@@ -9538,7 +9577,7 @@ function gpMenuMove(dx, dy) {
 }
 function gpConfirm() {
   if (fade.phase) return;
-  if (scene === 'title') { if (!titleReady()) return; if (title.renaming) return; if (title.phase === 'delconfirm') titleActivate(title.csel === 0 ? 'delyes' : 'delno'); else if (title.phase === 'confirm') titleActivate(title.csel === 0 ? 'yes' : 'no'); else titleActivate(titleButtons()[title.sel].id); return; }
+  if (scene === 'title') { if (typeof vk !== 'undefined' && vk) { const k = vkLayout().keys[vk.sel | 0]; if (k) vkKey(k.id); return; } if (!titleReady()) return; if (title.renaming) return; if (title.phase === 'delconfirm') titleActivate(title.csel === 0 ? 'delyes' : 'delno'); else if (title.phase === 'confirm') titleActivate(title.csel === 0 ? 'yes' : 'no'); else titleActivate(titleButtons()[title.sel].id); return; }
   if (scene === 'ending') { if (endingT > 4) startFade(() => { scene = 'title'; mood = 'title'; parts = []; showTitleMenu(); }); return; }
   if (dialog) { advanceDialog(); return; }
   if (overlay === 'shop') { const r = shopRows()[gp.shopSel]; if (!r) return; if (r.close) { overlay = null; say(['Come back anytime!'], 'Nettle'); } else buy(r.it); return; }
@@ -9548,7 +9587,7 @@ function gpConfirm() {
 }
 function gpBack() {
   if (fade.phase) return;
-  if (scene === 'title') { if (title.phase === 'delconfirm' && titleReady()) titleActivate('delno'); else if (title.phase === 'confirm' && titleReady()) titleActivate('no'); return; }
+  if (scene === 'title') { if (typeof vk !== 'undefined' && vk) { closeRenameModal(); return; } if (title.phase === 'delconfirm' && titleReady()) titleActivate('delno'); else if (title.phase === 'confirm' && titleReady()) titleActivate('no'); return; }
   if (dialog) return;
   if (overlay === 'shop') { overlay = null; say(['Come back anytime!'], 'Nettle'); return; }
   if (overlay === 'items') { remapBack(); return; }
@@ -9586,8 +9625,8 @@ function pollGamepad(dt) {
     const dir = (scene === 'title' && title.phase === 'confirm') || overlay === 'map' ? (nx || 0) : (ny || nx || 0);
     const key = (scene === 'title' && title.phase === 'confirm') || overlay === 'map' ? (nx || ny) : (ny || nx);
     if (key) {
-      if (gp.navDir !== key) { gp.navDir = key; gp.navT = 0.38; gpMenuMove(overlay === 'items' ? nx : (overlay === 'map' || (scene === 'title' && title.phase === 'confirm') ? nx : 0), overlay === 'items' ? ny : (overlay === 'map' ? ny : ((scene === 'title' && title.phase === 'confirm') ? 0 : (ny || nx)))); }
-      else { gp.navT -= dt; if (gp.navT <= 0) { gp.navT = 0.16; gpMenuMove(overlay === 'items' ? nx : (overlay === 'map' || (scene === 'title' && title.phase === 'confirm') ? nx : 0), overlay === 'items' ? ny : (overlay === 'map' ? ny : ((scene === 'title' && title.phase === 'confirm') ? 0 : (ny || nx)))); } }
+      if (gp.navDir !== key) { gp.navDir = key; gp.navT = 0.38; gpMenuMove(scene === 'title' || overlay === 'items' || overlay === 'map' ? nx : 0, scene === 'title' || overlay === 'items' || overlay === 'map' ? ny : (ny || nx)); }
+      else { gp.navT -= dt; if (gp.navT <= 0) { gp.navT = 0.16; gpMenuMove(scene === 'title' || overlay === 'items' || overlay === 'map' ? nx : 0, scene === 'title' || overlay === 'items' || overlay === 'map' ? ny : (ny || nx)); } }
     } else gp.navDir = 0;
   } else gp.navDir = 0;
   if (gpEdge(p, A)) gpConfirm();
