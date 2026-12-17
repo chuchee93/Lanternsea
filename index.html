@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="audio1-2026-12-17">
+<meta name="lanternsea-build" content="cannon1-2026-12-17">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "audio1-2026-12-17";
+  var BUILD = "cannon1-2026-12-17";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -180,7 +180,7 @@ function sanitizeSave(o) {
   const num = (v, def, lo, hi) => (typeof v === 'number' && isFinite(v)) ? Math.min(hi, Math.max(lo, v)) : def;
   s.maxHearts = Math.round(num(s.maxHearts, d.maxHearts, 2, 40));
   s.hearts = Math.round(num(s.hearts, s.maxHearts, 1, s.maxHearts));
-  s.glim = Math.round(num(s.glim, 0, 0, 99999));
+  s.glim = Math.round(num(s.glim, 0, 0, 99999)); s.cannon = Math.round(num(s.cannon, 0, 0, 3));
   s.bombs = Math.round(num(s.bombs, 0, 0, 99));
   s.lanternMax = num(s.lanternMax, d.lanternMax, 30, 3600);
   s.lantern = num(s.lantern, s.lanternMax, 0, s.lanternMax + 60);
@@ -6844,6 +6844,254 @@ function drawSeal9(e) {
   ctx.restore();
   if (Math.random() < 0.3 * k) part({ x: rnd(x0, x1), y: y - 4, z: 10, vx: rnd(-8, 8), vy: rnd(-6, 2), vz: rnd(30, 60), g: -10, life: rnd(0.6, 1.2), max: 1.2, size: rnd(1, 2.2), col: Math.random() < 0.5 ? '#ffb050' : '#ffe0a0', type: 'spark' });
 }
+// ===================== cannon1: Boat Upgrade Port (Brinewick) + deck cannons =====================
+const CANNON_TIERS_C = [
+  null,
+  { name: 'Deck Cannon', price: 40, cd: 1.1, range: 250, dmg: 2, n: 1, desc: 'A brass bow cannon. B fires it at sea.' },
+  { name: 'Heavy Brass Cannon', price: 90, cd: 0.75, range: 320, dmg: 3, n: 1, desc: 'Faster reload, longer range, harder hit.' },
+  { name: 'Twin Broadside Salvo', price: 160, cd: 0.65, range: 330, dmg: 2, n: 2, desc: 'Twin cannonballs, crisp reload.' },
+];
+let ballsC = [], coolC = 0, coolMaxC = 1, recoilC = 0, flashC = 0, fxC = [], fishDownC = {}, portSelC = 0, sfxLogC = [];
+function cannonTierC() { const t = S.cannon | 0; return t >= 1 && t <= 3 ? t : 0; }
+function sfxC(k) { try { if (SFX[k]) SFX[k](); sfxLogC.push(k); if (sfxLogC.length > 20) sfxLogC.shift(); } catch (e) {} }
+// ---------- port ----------
+function portAfterLoadC(id) {
+  if (id !== 'brinewick') return;
+  ents.push({ t: 'portC', d4: true, s9: true, tx: 15, ty: 19, x: tc(15), y: (19 + 1) * T - 6 }); A.occ[19 * A.w + 15] = 2;
+}
+function portNearC(bd) {
+  if (scene !== 'area' || !A) return null;
+  for (const e of ents) if (e.t === 'portC') { const d = dist(hero.x, hero.y, e.x, e.y + 4); if (d < 40 && d < Math.max(bd, 40)) return { x4: 'x9', x9: 'portC', e, label: 'Boat Upgrades' }; }
+  return null;
+}
+function portRowsC() {
+  const w = Math.min(W - 40, 440), x = (W - w) / 2, h = 44, y0 = Math.round(H / 2 - 62);
+  return [{ buy: true, x, y: y0, w, h }, { close: true, x, y: y0 + h + 10, w, h: 38 }];
+}
+function openPortC() { overlay = 'cannonPort'; portSelC = 0; SFX.ui ? SFX.ui() : SFX.tick(); }
+function closePortC() { if (overlay === 'cannonPort') overlay = null; SFX.tick(); }
+function buyPortC() {
+  const t = cannonTierC();
+  if (t >= 3) { toast('Your boat already carries the finest cannons in Brinewick!', '#ffd'); SFX.error(); return; }
+  const nx = CANNON_TIERS_C[t + 1];
+  if (S.glim < nx.price) { toast('Not enough glimmers. The ' + nx.name + ' costs ' + nx.price + '.', '#fcc'); SFX.error(); return; }
+  S.glim -= nx.price; S.cannon = t + 1; sfxC('upgrade');
+  toast((t ? 'Upgraded to the ' : 'Mounted the ') + nx.name + '! At sea, press B to fire.', '#ffe8a0');
+  autosave('cannon', true);
+}
+function portActC(r) { if (!r) return; if (r.close) closePortC(); else buyPortC(); }
+function drawBrassCannonC(g, x, y, s, ang, tier) {
+  g.save(); g.translate(x, y); g.rotate(ang); g.scale(s, s);
+  // carriage
+  g.fillStyle = '#4a2c14'; g.fillRect(-7, 3, 14, 4); g.strokeStyle = '#2a1608'; g.lineWidth = 1; g.strokeRect(-7, 3, 14, 4);
+  g.fillStyle = '#2a1a10'; for (const wx of [-5, 5]) { g.beginPath(); g.arc(wx, 7.5, 3, 0, TAU); g.fill(); g.fillStyle = '#8a6a3a'; g.beginPath(); g.arc(wx, 7.5, 1.2, 0, TAU); g.fill(); g.fillStyle = '#2a1a10'; }
+  // barrel
+  const L = tier >= 2 ? 22 : 18, bw = tier >= 2 ? 5.2 : 4.4;
+  const gr = g.createLinearGradient(0, -bw, 0, bw); gr.addColorStop(0, '#fff0b0'); gr.addColorStop(0.35, '#e0b050'); gr.addColorStop(0.7, '#a8741e'); gr.addColorStop(1, '#5a3a0c');
+  g.fillStyle = gr; g.beginPath(); g.moveTo(-8, -bw * 0.8); g.lineTo(L - 4, -bw); g.lineTo(L, -bw * 1.15); g.lineTo(L, bw * 1.15); g.lineTo(L - 4, bw); g.lineTo(-8, bw * 0.8); g.closePath(); g.fill();
+  g.strokeStyle = '#3a2408'; g.lineWidth = 1; g.stroke();
+  g.fillStyle = '#6a4410'; g.fillRect(-9.5, -bw * 0.9, 3, bw * 1.8);
+  g.fillStyle = 'rgba(80,50,10,0.8)'; for (const bx of [-2, L * 0.45]) g.fillRect(bx, -bw, 1.6, bw * 2);
+  g.fillStyle = '#1a1008'; g.beginPath(); g.ellipse(L, 0, 1.4, bw * 0.9, 0, 0, TAU); g.fill();
+  g.fillStyle = 'rgba(255,255,230,0.7)'; g.fillRect(-4, -bw * 0.6, L * 0.6, 1);
+  if (tier >= 3) { g.strokeStyle = '#c8902a'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-8, 0); g.lineTo(L - 2, 0); g.stroke(); }
+  g.restore();
+}
+function drawPortC(e) {
+  const x = e.x, y = e.y, g = ctx;
+  // dockside stall: posts, striped awning, counter, anvil, display cannon, shipwright
+  shadow(g, x, y + 2, 30, 8, 0.55);
+  g.fillStyle = '#5a3a1e'; g.fillRect(x - 27, y - 44, 3, 46); g.fillRect(x + 24, y - 44, 3, 46);
+  g.fillStyle = '#7a5230'; g.fillRect(x - 28, y - 46, 3, 2); g.fillRect(x + 23, y - 46, 3, 2);
+  // shipwright behind counter
+  drawNPC(g, { x: x + 2, y: y - 8, kind: 'sailor', look: ['#3a6a8a', '#1e3448'] });
+  // counter
+  const cg = g.createLinearGradient(0, y - 10, 0, y + 4); cg.addColorStop(0, '#b8804a'); cg.addColorStop(1, '#6a4220');
+  g.fillStyle = cg; g.fillRect(x - 28, y - 10, 56, 14); g.strokeStyle = '#3a220e'; g.lineWidth = 1.2; g.strokeRect(x - 28, y - 10, 56, 14);
+  g.strokeStyle = 'rgba(60,30,10,0.5)'; for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(x - 28, y - 10 + i * 2.8); g.lineTo(x + 28, y - 10 + i * 2.8); g.stroke(); }
+  // awning
+  for (let i = 0; i < 7; i++) { g.fillStyle = i % 2 ? '#f4ead6' : '#2a6a8a'; g.beginPath(); g.moveTo(x - 31 + i * 9, y - 46); g.lineTo(x - 22 + i * 9, y - 46); g.lineTo(x - 22 + i * 9, y - 34); g.quadraticCurveTo(x - 26.5 + i * 9, y - 31, x - 31 + i * 9, y - 34); g.closePath(); g.fill(); }
+  g.fillStyle = '#1e4a66'; g.fillRect(x - 31, y - 48, 63, 3);
+  // sign
+  g.fillStyle = '#e8d2a0'; g.fillRect(x - 22, y - 60, 44, 11); g.strokeStyle = '#5a3a1e'; g.lineWidth = 1; g.strokeRect(x - 22, y - 60, 44, 11);
+  g.fillStyle = '#3a2208'; g.font = FONT(700, 7); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BOAT UPGRADES', x, y - 54.5);
+  // anvil on counter left
+  g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(x - 17, y - 9, 8, 2, 0, 0, TAU); g.fill();
+  g.fillStyle = '#3a3e48'; g.fillRect(x - 20, y - 14, 7, 4); g.fillRect(x - 22, y - 17, 11, 3.5); g.beginPath(); g.moveTo(x - 11, y - 17); g.lineTo(x - 6, y - 15.5); g.lineTo(x - 11, y - 14); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(x - 21, y - 16.6, 8, 0.8);
+  // display cannon on counter right
+  g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(x + 15, y - 9.5, 11, 2.2, 0, 0, TAU); g.fill();
+  drawBrassCannonC(g, x + 13, y - 16, 0.55, -0.25, 2);
+  // rope coil
+  g.strokeStyle = '#c8a868'; g.lineWidth = 1.4; for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(x + 30, y + 6, 6 - i * 1.6, 3.5 - i, 0, 0, TAU); g.stroke(); }
+  // lantern
+  g.fillStyle = 'rgba(255,210,110,' + (0.25 + Math.sin(time * 5) * 0.05) + ')'; g.beginPath(); g.arc(x - 26, y - 28, 9, 0, TAU); g.fill();
+  g.fillStyle = '#ffd070'; g.fillRect(x - 28, y - 31, 4, 6); g.strokeStyle = '#2a1a0a'; g.strokeRect(x - 28, y - 31, 4, 6);
+}
+function drawPortPanelC() {
+  if (overlay !== 'cannonPort') return;
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = 'rgba(6,6,16,0.6)'; ctx.fillRect(0, 0, W, H);
+  const rows = portRowsC(), r0 = rows[0], top = Math.round(H / 2 - 132);
+  panel(r0.x - 10, top, r0.w + 20, rows[1].y + rows[1].h + 12 - top, 16);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = FONT(700, 18); ctx.fillStyle = '#ffe8b0'; ctx.fillText('Brinewick Boat Upgrade Port', W / 2, top + 24);
+  ctx.font = FONT(600, 13); ctx.fillStyle = '#fff2a0'; ctx.fillText('You have ' + S.glim + ' glimmers', W / 2, top + 46);
+  const t = cannonTierC();
+  ctx.font = FONT(500, 12); ctx.fillStyle = '#d8e8ff'; ctx.fillText(t ? 'Mounted: ' + CANNON_TIERS_C[t].name : 'No cannon mounted yet', W / 2, top + 62);
+  const gpOn = typeof gp !== 'undefined' && gp.using;
+  rows.forEach((r, i) => {
+    const sel = gpOn && portSelC === i;
+    ctx.fillStyle = r.close ? 'rgba(60,50,80,0.9)' : 'rgba(40,60,90,0.92)'; rr(r.x, r.y, r.w, r.h, 10); ctx.fill();
+    ctx.strokeStyle = sel ? '#ffffff' : 'rgba(232,200,120,0.75)'; ctx.lineWidth = sel ? 3 : 1.5; rr(r.x, r.y, r.w, r.h, 10); ctx.stroke();
+    if (r.close) { ctx.font = FONT(700, 15); ctx.fillStyle = '#ffe8b0'; ctx.fillText('Leave', r.x + r.w / 2, r.y + r.h / 2); return; }
+    if (t >= 3) { ctx.font = FONT(700, 15); ctx.fillStyle = '#bff0c0'; ctx.fillText('Fully upgraded: Twin Broadside Salvo', r.x + r.w / 2, r.y + r.h / 2); return; }
+    const nx = CANNON_TIERS_C[t + 1], can = S.glim >= nx.price;
+    drawBrassCannonC(ctx, r.x + 30, r.y + r.h / 2 + 3, 0.8, -0.2, t + 1);
+    ctx.textAlign = 'left'; ctx.font = FONT(700, 15); ctx.fillStyle = '#fff4d0'; ctx.fillText((t ? 'Upgrade: ' : 'Buy: ') + nx.name, r.x + 58, r.y + 15);
+    ctx.font = FONT(500, 11.5); ctx.fillStyle = '#cfe0f8'; ctx.fillText(nx.desc, r.x + 58, r.y + 31);
+    ctx.textAlign = 'right'; ctx.font = FONT(700, 15); ctx.fillStyle = can ? '#ffe070' : '#ff9090'; ctx.fillText(nx.price + ' glim', r.x + r.w - 12, r.y + r.h / 2);
+    ctx.textAlign = 'center';
+  });
+  ctx.restore();
+}
+// ---------- firing ----------
+function fireCannonC() {
+  if (scene !== 'sea') return false;
+  const t = cannonTierC(); if (!t) return false;
+  if (dialog || overlay || fade.phase || epi8.on || mgBusy9()) return true;
+  if (coolC > 0) { SFX.clink(); return true; }
+  const T0 = CANNON_TIERS_C[t]; coolC = coolMaxC = T0.cd; recoilC = 1; flashC = 0.14;
+  const a = boat.ang, px = -Math.sin(a), py = Math.cos(a);
+  const mx = boat.x + Math.cos(a) * 30, my = boat.y + Math.sin(a) * 30;
+  const offs = T0.n === 2 ? [-7, 7] : [0];
+  for (const o of offs) {
+    const fl = T0.range, T_ = 0.95, sp = fl / T_;
+    ballsC.push({ x: mx + px * o, y: my + py * o, z: 10, vx: Math.cos(a) * sp + px * o * 0.25, vy: Math.sin(a) * sp + py * o * 0.25, vz: 62, t: 0, life: T_ * 1.02, dmg: T0.dmg, tier: t });
+  }
+  boat.x -= Math.cos(a) * 3; boat.y -= Math.sin(a) * 3;
+  for (let i = 0; i < 7; i++) { const s = rnd(20, 70); part({ x: mx, y: my, vx: Math.cos(a) * s + rnd(-15, 15), vy: Math.sin(a) * s + rnd(-15, 15), life: rnd(0.5, 0.9), max: 0.9, size: rnd(4, 8), col: 'rgba(200,200,210', type: 'smoke' }); }
+  burst(mx, my - 4, 8, '#ffd060', 120, 'spark');
+  sfxC('cannon'); shake = Math.max(shake, t >= 2 ? 5 : 4);
+  return true;
+}
+function terrainHitC(x, y) {
+  for (const isl of SEA.islands) { if (islHidden(isl)) continue; if (dist(x, y, isl.x, isl.y) < isl.r * 0.9) return 'island'; }
+  for (const r of SEA.rocks) if (dist(x, y, r[0], r[1]) < r[2] + 4) return 'rock';
+  try { if (!tideHigh()) for (const blobs of FC.reefBlobs) for (const b of blobs) if (Math.abs(x - b[0]) < 30 && Math.abs(y - b[1]) < 30 && dist(x, y, b[0], b[1]) < b[2] + 2) return 'reef'; } catch (e) {}
+  try { for (const s of EXP.stacks) if (dist(x, y, s[0], s[1]) < s[2] + 2) return 'rock'; } catch (e) {}
+  try { for (const s of X3.stones) if (dist(x, y, s[0], s[1]) < s[2]) return 'rock'; } catch (e) {}
+  return null;
+}
+function impactC(b, x, y) {
+  burst(x, y, 16, '#ffb040', 150, 'fire'); burst(x, y, 10, '#5a5a60', 90, 'dot'); burst(x, y, 8, '#8a5a2a', 120, 'leaf');
+  fxC.push({ k: 'hit', x, y, t: 0.35 }); sfxC('cannonHit'); shake = Math.max(shake, 4);
+}
+function splashC(x, y) {
+  part({ x, y, life: 0.6, max: 0.6, size: 26, col: '#fff', type: 'ring' });
+  for (let i = 0; i < 12; i++) { const a = rnd(TAU), s = rnd(20, 60); part({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.5, vz: rnd(60, 140), g: 260, life: rnd(0.4, 0.7), max: 0.7, size: rnd(1.5, 3), col: '#dff4ff', type: 'foam' }); }
+  fxC.push({ k: 'splash', x, y, t: 0.5 }); sfxC('cannonSplash');
+}
+function killSkiffC() { skiff8 = null; bolts8 = []; say(['The lantern-skiff splinters. The Grey Chandler is thrown into the sea... and the sea drags him down into the Hushwake\'s flooded hold.', 'Sorrel: "He has gone below! Into the hold! Wren, the barge is rolling, the water will rise and fall..."', 'Wren climbs the stern ladder once more and drops through a hatch into the dark.'], '', () => startFade(() => { startPhase8(3); loadArea('hw6', tc(8.5), tc(5)); })); }
+function updateCannonC(dt) {
+  if (scene !== 'sea') { ballsC = []; fxC = []; coolC = 0; return; }
+  coolC = Math.max(0, coolC - dt); recoilC = Math.max(0, recoilC - dt * 5); flashC = Math.max(0, flashC - dt);
+  for (const f of fxC) f.t -= dt; fxC = fxC.filter((f) => f.t > 0);
+  for (const k in fishDownC) { fishDownC[k] -= dt; if (fishDownC[k] <= 0) delete fishDownC[k]; }
+  const keep = [];
+  for (const b of ballsC) {
+    b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= 130 * dt;
+    if (Math.random() < dt * 30) part({ x: b.x, y: b.y - b.z, life: 0.4, max: 0.4, size: 2.5, col: 'rgba(190,190,200', type: 'smoke' });
+    let done = false;
+    if (b.z > 0 && b.z < 34) {
+      const s = (typeof skiff8 !== 'undefined') ? skiff8 : null;
+      if (s && dist(b.x, b.y, s.x, s.y) < 30) {
+        impactC(b, b.x, b.y); done = true;
+        if (s.hurt <= 0 || b.tier >= 2) {
+          s.hp -= b.dmg >= 3 ? 2 : 1; s.hurt = 0.8; const a = Math.atan2(s.y - b.y, s.x - b.x); s.kx += Math.cos(a) * 220; s.ky += Math.sin(a) * 220; flash = 0.15;
+          if (s.hp <= 0) killSkiffC(); else toast('The cannonball strikes the lantern-skiff! (' + Math.max(0, 3 - s.hp) + ' of 3)', '#f0e8ff');
+        }
+      }
+      if (!done) SEA.fish.forEach((f, i) => {
+        if (done || fishDownC[i]) return;
+        const a = time * 0.5 + i * 2, fx = f[0] + Math.cos(a) * f[2], fy = f[1] + Math.sin(a * 1.3) * f[2] * 0.6;
+        if (dist(b.x, b.y, fx, fy) < 22) { done = true; impactC(b, fx, fy); fishDownC[i] = 25; burst(fx, fy, 10, '#7ad0ff', 100, 'dot'); toast('A cannonball sent the spinefish diving!', '#dff4ff'); }
+      });
+    }
+    if (!done && b.z < 40) { const th = terrainHitC(b.x, b.y); if (th) { impactC(b, b.x, b.y); done = true; } }
+    if (!done && (b.z <= 0 || b.t >= b.life)) { splashC(b.x, b.y); done = true; }
+    if (!done) keep.push(b);
+  }
+  ballsC = keep;
+}
+// ---------- drawing ----------
+function drawMountedC(g, b, scale) {
+  const t = cannonTierC(); if (!t || b !== boat) return;
+  g.save(); g.translate(b.x, b.y); g.scale(scale || 1, scale || 1); g.rotate(b.ang + Math.PI / 2); g.rotate(Math.sin(time * 2.5) * 0.04);
+  const kick = recoilC * 4;
+  const spots = t >= 3 ? [[-5.5, -15], [5.5, -15]] : [[0, -16]];
+  for (const [cx, cy] of spots) {
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(cx + 1.5, cy + 3, 6, 3.5, 0, 0, TAU); g.fill();
+    drawBrassCannonC(g, cx, cy + kick, t >= 3 ? 0.42 : 0.55, -Math.PI / 2, t);
+  }
+  if (flashC > 0) for (const [cx, cy] of spots) { const fy = cy - 14; g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(255,220,120,' + (flashC / 0.14) + ')'; g.beginPath(); g.moveTo(cx, fy + 4); g.lineTo(cx - 6, fy - 8); g.lineTo(cx, fy - 4); g.lineTo(cx + 6, fy - 10); g.closePath(); g.fill(); g.restore(); }
+  g.restore();
+}
+function drawCannonWorldC() {
+  if (scene !== 'sea') return;
+  const t = cannonTierC();
+  for (const b of ballsC) {
+    ctx.fillStyle = 'rgba(0,10,30,0.35)'; ctx.beginPath(); ctx.ellipse(b.x + 2, b.y + 2, 4.5, 2.4, 0, 0, TAU); ctx.fill();
+    const y = b.y - Math.max(0, b.z);
+    const gr = ctx.createRadialGradient(b.x - 1.5, y - 1.5, 0.5, b.x, y, 4.5); gr.addColorStop(0, '#6a6a78'); gr.addColorStop(0.5, '#2a2a34'); gr.addColorStop(1, '#0a0a10');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(b.x, y, 4.2, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.arc(b.x - 1.4, y - 1.5, 1.1, 0, TAU); ctx.fill();
+  }
+  for (const f of fxC) {
+    if (f.k === 'splash') { const k = 1 - f.t / 0.5; ctx.strokeStyle = 'rgba(255,255,255,' + (1 - k) + ')'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(f.x, f.y, 6 + k * 22, (6 + k * 22) * 0.5, 0, 0, TAU); ctx.stroke(); ctx.fillStyle = 'rgba(235,250,255,' + (1 - k) * 0.9 + ')'; ctx.beginPath(); ctx.ellipse(f.x, f.y - (1 - Math.abs(k - 0.4) * 1.6) * 18, 4 * (1 - k) + 1, 16 * (1 - k) + 2, 0, 0, TAU); ctx.fill(); }
+    else { const k = 1 - f.t / 0.35; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,170,60,' + (1 - k) * 0.8 + ')'; ctx.beginPath(); ctx.arc(f.x, f.y, 6 + k * 16, 0, TAU); ctx.fill(); ctx.restore(); }
+  }
+  // subtle reload arc beside the boat (world space, clear of HUD)
+  if (t && coolC > 0) {
+    const k = 1 - coolC / coolMaxC, cx = boat.x, cy = boat.y;
+    ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(cx, cy, 36, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,214,110,0.9)'; ctx.beginPath(); ctx.arc(cx, cy, 36, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.stroke(); ctx.restore();
+  }
+}
+// ---------- hooks ----------
+(function hookCannonC() {
+  const _after = expAfterLoad9; expAfterLoad9 = function (id) { _after(id); try { portAfterLoadC(id); } catch (e) {} };
+  const _near = expNear9; expNear9 = function (bd) { const p = portNearC(bd); if (p) return p; return _near(bd); };
+  const _int = expInteract9; expInteract9 = function (it) { if (it && it.x9 === 'portC') { openPortC(); return; } return _int(it); };
+  const _de = drawEnt9; drawEnt9 = function (e) { if (e.t === 'portC') { drawPortC(e); return; } return _de(e); };
+  const _us = updateSea; updateSea = function (dt) { const wasSea = scene === 'sea'; _us(dt); if (wasSea) { try { updateCannonC(dt); } catch (e) { if (!updateCannonC.err) { updateCannonC.err = 1; console.error(e); } } } };
+  const _db = drawBoat; drawBoat = function (g, b, scale) { _db(g, b, scale); try { if (scene === 'sea') drawMountedC(g, b, scale); } catch (e) {} };
+  const _rs = renderSea; renderSea = function () {
+    const hidden = []; SEA.fish.forEach((f, i) => { if (fishDownC[i]) hidden.push([i, f]); });
+    for (const [i, f] of hidden) SEA.fish[i] = [1e6, 1e6, 0];
+    try { _rs(); } finally { for (const [i, f] of hidden) SEA.fish[i] = f; }
+    try { drawCannonWorldC(); } catch (e) {}
+  };
+  const _hud = drawHUD; drawHUD = function () { _hud(); try { drawPortPanelC(); } catch (e) {} };
+  const _pb = pressB; pressB = function () { if (scene === 'sea' && cannonTierC() && !dialog && !overlay && !fade.phase) { fireCannonC(); return; } return _pb(); };
+  const _pa = pressA; pressA = function () { if (overlay === 'cannonPort' && !dialog) { portActC(portRowsC()[0]); return; } return _pa(); };
+  const _pbtn = pressButton; pressButton = function (b) { if (b && b.id === 'sword' && scene === 'sea' && cannonTierC()) { fireCannonC(); return; } return _pbtn(b); };
+  const _od = onDown; onDown = function (e) {
+    if (overlay === 'cannonPort' && !fade.phase && scene !== 'title') {
+      const [sx, sy] = evPos(e);
+      if (dialog) return _od(e);
+      for (const r of portRowsC()) if (sx > r.x && sx < r.x + r.w && sy > r.y && sy < r.y + r.h) { portActC(r); return; }
+      return;
+    }
+    return _od(e);
+  };
+  const _ok = onKey; onKey = function (e, down) {
+    if (overlay === 'cannonPort' && !dialog) { if (down && !e.repeat) { if (e.code === 'Enter' || e.code === 'Space') buyPortC(); else if (e.code === 'Escape' || e.code === 'KeyM') closePortC(); } return; }
+    if (down && !e.repeat && scene === 'sea' && cannonTierC() && !dialog && !overlay && (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyJ' || e.code === 'KeyK')) { fireCannonC(); return; }
+    return _ok(e, down);
+  };
+})();
+try { if (opts && opts.debug) window.__cn = { buyPortC, closePortC, openPortC, fireCannonC, pressB, updateCannonC, portRowsC, SEA, get balls() { return ballsC; }, get cool() { return coolC; }, get sfx() { return sfxLogC; }, clearSfx() { sfxLogC = []; }, get fishDown() { return fishDownC; }, setCool(v) { coolC = v; } }; } catch (e) {}
 
 // ===================== UPDATE: AREA =====================
 const HERO_SPEED = 92;
