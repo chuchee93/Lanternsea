@@ -18,12 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="lanternsea-build" content="ui-layout1-2026-12-17">
+<meta name="lanternsea-build" content="ui-layout2-2026-12-17">
 <script>
 // Update check: if a newer build is published, reload once with a cache-busting query so the
 // home-screen app does not keep running an old cached copy.
 (function () {
-  var BUILD = "ui-layout1-2026-12-17";
+  var BUILD = "ui-layout2-2026-12-17";
   window.__lsBuild = BUILD;
   try {
     if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
@@ -8593,16 +8593,16 @@ function mapKey() { return scene === 'sea' ? 'sea' : A.id; }
 function mapSrc() { return scene === 'sea' ? { w: SEA.w - seaX0(), h: SEA.h, x0: seaX0() } : { w: A.w * T, h: A.h * T, x0: 0 }; }
 function mapSide() { return W > H; }
 function mapPanel() { const pw = clamp(W * 0.33, 236, 320), x1 = W - safe.r - 10; return { x0: x1 - pw, x1, pw }; }
-function mapRect() { const src = mapSrc(); if (mapSide()) { const P = mapPanel(), top = 62, bot = 14 + (touchUI ? safe.b : 0), L = safe.l + 12, aw = P.x0 - 14 - L, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc, fx = L + (aw - w) / 2; return { x: fx - src.x0 * sc, y: top + (ah - h) / 2, w: w + src.x0 * sc, h: scene === 'sea' ? Math.min(h, 2600 * sc) : h, fh: h, sc, fx, fw: w }; }
-  const top = 64, bot = 76, aw = W - 24, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc, fx = (W - w) / 2; return { x: fx - src.x0 * sc, y: top + (ah - h) / 2, w: w + src.x0 * sc, h: scene === 'sea' ? Math.min(h, 2600 * sc) : h, fh: h, sc, fx, fw: w }; }
+function mapRect() { const src = mapSrc(); if (mapSide()) { const P = mapPanel(), top = 66, bot = 14 + (touchUI ? safe.b : 0), L = safe.l + 12, aw = P.x0 - 14 - L, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc, fx = L + (aw - w) / 2; return { x: fx - src.x0 * sc, y: top + (ah - h) / 2, w: w + src.x0 * sc, h: scene === 'sea' ? Math.min(h, 2600 * sc) : h, fh: h, sc, fx, fw: w }; }
+  const top = 60, bot = 76, aw = W - 24, ah = H - top - bot, sc = Math.min(aw / src.w, ah / src.h); const w = src.w * sc, h = src.h * sc, fx = (W - w) / 2; return { x: fx - src.x0 * sc, y: top + (ah - h) / 2, w: w + src.x0 * sc, h: scene === 'sea' ? Math.min(h, 2600 * sc) : h, fh: h, sc, fx, fw: w }; }
 function mapTools() { const ids = [['red', 'Red ink'], ['blue', 'Blue ink'], ['erase', 'Eraser'], ['clear', 'Clear'], ['log', 'Log'], ['items', 'Items'], ['music', S.music ? 'Music On' : 'Music Off'], ['save', 'Save'], ['touchui', 'Touch Layout'], ['close', 'Close']];
   if (mapSide()) { const P = mapPanel(), cols = 2, rows = Math.ceil(ids.length / cols), gap = 8, pad = 10, top = 16 + safe.t, bot = 12 + (touchUI ? safe.b : 0); const bw = (P.pw - pad * 2 - gap) / cols, bh = clamp((H - top - bot - gap * (rows - 1)) / rows, 30, 46); const gh = bh * rows + gap * (rows - 1), y0 = top + (H - top - bot - gh) / 2 + bh / 2; return ids.map((t, i) => ({ id: t[0], label: t[1], col: i % cols, row: Math.floor(i / cols), cols, x: P.x0 + pad + bw / 2 + (i % cols) * (bw + gap), y: y0 + Math.floor(i / cols) * (bh + gap), w: bw, h: bh })); }
   const cols = 5, bw = Math.min(120, (W - 24) / cols - 6); return ids.map((t, i) => ({ id: t[0], label: t[1], col: i % cols, row: Math.floor(i / cols), cols, x: W / 2 + ((i % cols) - (cols - 1) / 2) * (bw + 6), y: H - 40 - (touchUI ? safe.b : 0) - (1 - Math.floor(i / cols)) * 40, w: bw, h: 34 })); }
 function drawMapOverlay() {
   ctx.fillStyle = 'rgba(6,6,16,0.82)'; ctx.fillRect(0, 0, W, H);
   const r = mapRect();
-  ctx.font = FONT(700, 18); ctx.textAlign = 'center'; ctx.fillStyle = '#ffe8b0'; ctx.fillText(scene === 'sea' ? seaChartTitle() : A.def.name, mapSide() ? (safe.l + mapPanel().x0) / 2 : W / 2, 40);
-  ctx.font = FONT(500, 12); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillText('Draw notes with your finger. They\'re saved for this area.', mapSide() ? (safe.l + mapPanel().x0) / 2 : W / 2, 56);
+  ctx.font = FONT(700, 18); ctx.textAlign = 'center'; ctx.fillStyle = '#ffe8b0'; ctx.fillText(scene === 'sea' ? seaChartTitle() : A.def.name, mapSide() ? (safe.l + mapPanel().x0) / 2 : W / 2, mapSide() ? 28 : 26);
+  ctx.font = FONT(500, 12); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillText('Draw notes with your finger. They\'re saved for this area.', mapSide() ? (safe.l + mapPanel().x0) / 2 : W / 2, mapSide() ? 46 : 44);
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 16; ctx.fillStyle = '#e8d8b0'; ctx.fillRect(r.fx - 8, r.y - 8, r.fw + 16, r.fh + 16); ctx.restore();
   ctx.imageSmoothingEnabled = scene === 'sea';
   if (scene === 'sea') {
